@@ -6,24 +6,12 @@ import { isAiEndpointsEnabled } from "@/lib/config/featureFlags";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { reserveUsage, completeUsage, markUsageUncertain, releaseUsage } from "@/lib/ai-usage/ledger";
 import { cheaperChoice, chooseModel } from "@/lib/ai-usage/models";
+import { resolveMode, systemPrompt, withContext } from "./prompts";
 import { AI_CUT_OFF_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from "@/lib/ai-usage/messages";
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
 });
-
-/** Short ENG/matura explain (engleski simulator, single-shot). */
-const EXPLAIN_SYSTEM =
-  "Ti si profesor engleskog jezika. Učenik uči za državnu maturu. " +
-  "Daj kratko obrazloženje na hrvatskom (2-4 rečenice) koje objašnjava ZAŠTO je odgovor točan. " +
-  "Budi konkretan i educativan. Odgovaraj ISKLJUČIVO na pitanja vezana za engleski jezik i maturu.";
-
-/** Default HR matura tutor when client omits system (AI Profesor). */
-const PROFESOR_SYSTEM =
-  "Ti si AI Profesor za državnu maturu u Hrvatskoj. Odgovaraj ISKLJUČIVO na pitanja vezana uz " +
-  "gradivo mature i prijemnih ispita. Uvijek odgovaraj na hrvatskom. Budi koncizan i precizan. " +
-  "Za matematiku i fiziku koristi Unicode simbole. Strukturiraj odgovor: kratko objasni, daj " +
-  "primjer, zaključi. Maksimalno 4–5 rečenica ili koraci za zadatke.";
 
 // Poziv modela prekida se prije isteka funkcije, da obračun uvijek stigne završiti.
 export const maxDuration = 300;
@@ -35,21 +23,6 @@ const MAX_PROFESOR_MSG_CHARS = 4000;
 // Raniji odgovor modela vraća se u povijesti i smije biti dulji od učenikove poruke.
 const MAX_PROFESOR_ANSWER_CHARS = 32000;
 const MAX_PROFESOR_MESSAGES = 20;
-const MAX_PROFESOR_SYSTEM_CHARS = 8000;
-
-/**
- * Resolve mode:
- * - explicit body.mode
- * - else multi-turn or client system → profesor (Pro chat / kalkulator)
- * - else → explain (single-shot ENG tutor)
- */
-function resolveMode(body) {
-  if (body?.mode === "profesor" || body?.mode === "explain") return body.mode;
-  const msgs = body?.messages;
-  if (typeof body?.system === "string" && body.system.trim().length > 0) return "profesor";
-  if (Array.isArray(msgs) && msgs.length > 1) return "profesor";
-  return "explain";
-}
 
 function isValidMessage(m, maxChars) {
   return (
@@ -72,10 +45,11 @@ export async function POST(req) {
 
   try {
     const body = await req.json().catch(() => null);
-    const mode = resolveMode(body ?? {});
+    const mode = resolveMode(body);
+    if (!body || !mode) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
     // AI je dio samo Pro plana, u oba načina rada.
-    const feature = mode === "profesor" ? "ai-profesor" : "ai-explain";
+    const feature = mode === "explain" ? "ai-explain" : "ai-profesor";
     const deny = await requirePro(req, { source: feature });
     if (deny) return deny;
 
@@ -101,7 +75,6 @@ export async function POST(req) {
 
     const messages = body?.messages;
 
-    let system;
     let anthropicMessages;
 
     if (mode === "explain") {
@@ -113,10 +86,8 @@ export async function POST(req) {
       ) {
         return NextResponse.json({ error: "Invalid request" }, { status: 400 });
       }
-      system = EXPLAIN_SYSTEM;
       anthropicMessages = messages;
     } else {
-      // profesor
       if (
         !Array.isArray(messages) ||
         messages.length < 1 ||
@@ -128,15 +99,14 @@ export async function POST(req) {
       if (messages[messages.length - 1]?.role !== "user") {
         return NextResponse.json({ error: "Invalid request" }, { status: 400 });
       }
-      const clientSystem =
-        typeof body?.system === "string" ? body.system.trim() : "";
-      system =
-        clientSystem.length > 0 && clientSystem.length <= MAX_PROFESOR_SYSTEM_CHARS
-          ? clientSystem
-          : PROFESOR_SYSTEM;
       // Skraćena povijest zna početi odgovorom, a razgovor mora početi učenikovom porukom.
       anthropicMessages = messages.slice(messages.findIndex((m) => m.role === "user"));
     }
+
+    const choiceInput = { mode, messages: anthropicMessages };
+    const system = systemPrompt(mode);
+    anthropicMessages = withContext(body, anthropicMessages);
+    if (!anthropicMessages) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
     const reserve = ({ model, maxTokens }) =>
       reserveUsage({
@@ -150,7 +120,7 @@ export async function POST(req) {
         maxOutputTokens: maxTokens,
       });
 
-    let choice = chooseModel({ mode, messages: anthropicMessages });
+    let choice = chooseModel(choiceInput);
     let reservation;
     try {
       reservation = await reserve(choice);

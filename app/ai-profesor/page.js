@@ -256,36 +256,22 @@ export default function AIProfessorPage() {
   const totalWeeks     = weeks.length
   const napredakPct    = totalWeeks ? Math.round((completedWeeks / totalWeeks) * 100) : 0
 
-  /* ─── System prompt ─────────────────────────── */
-  const buildSystemPrompt = useCallback(() => {
-    const danaDoMature = Math.max(0, Math.ceil((new Date('2026-06-01') - new Date()) / (1000 * 60 * 60 * 24)))
-    const subjects     = (plan?.subjects || []).map(s => s.name).join(', ')
-
-    let prompt = `Ti si AI Profesor za državnu maturu u Hrvatskoj. Odgovaraj ISKLJUČIVO na pitanja vezana uz gradivo mature i prijemnih ispita. Uvijek odgovaraj na hrvatskom. Budi koncizan i precizan — maturanti trebaju jasna, brza objašnjenja. Za matematiku i fiziku koristi Unicode simbole (∫, Δ, π, α, β, ²…). Strukturiraj odgovor: kratko objasni, daj primjer, zaključi. Maksimalno 4–5 rečenica ili koraci za zadatke.`
-
-    if (selSubj) {
-      prompt += `\n\nAktivni predmet: ${selSubj.name}. Fokusiraj se na gradivo ovog predmeta za državnu maturu.`
-    }
-
+  /* ─── Kontekst za profesora ─────────────────── */
+  // Samo činjenice. Uputu modelu sastavlja poslužitelj.
+  const buildContext = useCallback(() => {
+    const lines = []
+    if (selSubj) lines.push(`Aktivni predmet: ${selSubj.name}`)
     if (plan) {
-      prompt += `\n\nKORISNIKOV PLAN UČENJA:
-- Predmeti: ${subjects}
-- Tempo: ${plan.hours_per_week}h/tjedan
-- Napredak: ${napredakPct}% (${completedWeeks}/${totalWeeks} tjedana završeno)
-- Dana do mature: ${danaDoMature}`
-
-      if (nextWeek) {
-        prompt += `\n- Sljedeći tjedan: ${nextWeek.subject_name} — ${nextWeek.topic} (${nextWeek.hours}h)`
-      }
-      if (analysis?.warnings?.length > 0) {
-        prompt += `\n- Upozorenja: ${analysis.warnings.map(w => w.message).join('; ')}`
-      }
-      if (analysis?.laggingSubjects?.length > 0) {
-        prompt += `\n- Predmeti koji zaostaju: ${analysis.laggingSubjects.map(s => s.name).join(', ')}`
-      }
+      lines.push(
+        `Predmeti u planu učenja: ${(plan.subjects || []).map(s => s.name).join(', ')}`,
+        `Tempo: ${plan.hours_per_week}h/tjedan`,
+        `Napredak: ${napredakPct}% (${completedWeeks}/${totalWeeks} tjedana završeno)`,
+      )
+      if (nextWeek) lines.push(`Sljedeći tjedan: ${nextWeek.subject_name} — ${nextWeek.topic} (${nextWeek.hours}h)`)
+      if (analysis?.warnings?.length > 0) lines.push(`Upozorenja: ${analysis.warnings.map(w => w.message).join('; ')}`)
+      if (analysis?.laggingSubjects?.length > 0) lines.push(`Predmeti koji zaostaju: ${analysis.laggingSubjects.map(s => s.name).join(', ')}`)
     }
-
-    return prompt
+    return lines.join('\n')
   }, [plan, selSubj, napredakPct, completedWeeks, totalWeeks, nextWeek, analysis])
 
   /* ─── Auto-scroll ───────────────────────────── */
@@ -342,7 +328,7 @@ export default function AIProfessorPage() {
         signal: abortRef.current.signal,
         body: JSON.stringify({
           mode:     'profesor',
-          system:   buildSystemPrompt(),
+          context:  buildContext(),
           messages: apiHistory,
         }),
       })
@@ -408,7 +394,7 @@ export default function AIProfessorPage() {
     setStreaming(false)
     await refreshUsage()
     setTimeout(() => inputRef.current?.focus(), 50)
-  }, [input, messages, loading, user, userPlan, usage, buildSystemPrompt, refreshUsage])
+  }, [input, messages, loading, user, userPlan, usage, buildContext, refreshUsage])
 
   /* ─── Abort ─────────────────────────────────── */
   const abort = () => {
