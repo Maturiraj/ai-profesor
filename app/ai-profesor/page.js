@@ -110,12 +110,12 @@ export default function AIProfessorPage() {
   usePageTracking('ai-profesor')
   const router             = useRouter()
   const { user } = useAuth()
-  const supabase           = createClient()
+  const [supabase]         = useState(createClient)
 
   // Plan state
   const [plan,        setPlan]        = useState(null)
   const [weeks,       setWeeks]       = useState([])
-  const [loadingPlan, setLoadingPlan] = useState(true)
+  const [loadingPlan, setLoadingPlan] = useState(!!user)
 
   // Chat state
   const [messages,  setMessages]  = useState([])
@@ -129,15 +129,28 @@ export default function AIProfessorPage() {
   const [userPlan, setUserPlan] = useState(null)  // 'pro' | 'starter' | null
   const [usage,    setUsage]    = useState({ used: 0, limit: 150, budgetUsedPct: 0, costUsd: 0, budgetUsd: 0, available: false })
 
+  // Promjena računa odmah briše podatke prethodnog korisnika.
+  const [previousUser, setPreviousUser] = useState(user)
+  if (previousUser !== user) {
+    setPreviousUser(user)
+    setPlan(null)
+    setWeeks([])
+    setUserPlan(null)
+    setUsage({ used: 0, limit: 150, budgetUsedPct: 0, costUsd: 0, budgetUsd: 0, available: false })
+    setMessages([])
+    setLoadingPlan(!!user)
+  }
+
   const chatBodyRef = useRef(null)
   const inputRef    = useRef(null)
   const abortRef    = useRef(null)
 
-  const refreshUsage = useCallback(async () => {
+  const refreshUsage = useCallback(async (isCancelled = () => false) => {
     try {
       const response = await fetch('/api/ai/usage', { cache: 'no-store' })
       if (!response.ok) throw new Error('Usage unavailable')
       const stats = await response.json()
+      if (isCancelled()) return
       const budget = Number(stats.budgetMicroUsd)
       const spent = Number(stats.usedMicroUsd)
       if (!Number.isFinite(budget) || budget <= 0 || !Number.isFinite(spent)) throw new Error('Invalid usage')
@@ -150,30 +163,31 @@ export default function AIProfessorPage() {
         available: true,
       })
     } catch {
-      setUsage(prev => ({ ...prev, available: false }))
+      if (!isCancelled()) setUsage(prev => ({ ...prev, available: false }))
     }
   }, [])
 
   /* ─── Auth + plan check ─────────────────────── */
   useEffect(() => {
-    if (!user) { setLoadingPlan(false); return }
+    if (!user) return
+    let cancelled = false
 
     const init = async () => {
-      setLoadingPlan(true)
-
       // Dohvati plan korisnika
       const { data: profileData } = await supabase
         .from('profiles')
         .select('plan_type')
         .eq('id', user.id)
         .single()
+      if (cancelled) return
 
       const planType = profileData?.plan_type === 'pro' ? 'pro'
         : profileData?.plan_type === 'starter' ? 'starter'
         : null
       setUserPlan(planType)
 
-      if (planType === 'pro') await refreshUsage()
+      if (planType === 'pro') await refreshUsage(() => cancelled)
+      if (cancelled) return
 
       // Plan učenja
       const { data: planData } = await supabase
@@ -184,6 +198,7 @@ export default function AIProfessorPage() {
         .order('created_at', { ascending: false })
         .limit(1)
         .single()
+      if (cancelled) return
 
       if (planData) {
         setPlan(planData)
@@ -192,39 +207,43 @@ export default function AIProfessorPage() {
           .select('*')
           .eq('plan_id', planData.id)
           .order('week_num', { ascending: true })
+        if (cancelled) return
         setWeeks(weeksData || [])
       }
 
       setLoadingPlan(false)
     }
     init()
+    return () => { cancelled = true }
   }, [user, supabase, refreshUsage])
 
   /* ─── Welcome poruka ────────────────────────── */
-  useEffect(() => {
-    if (loadingPlan) return
+  const nextWeek = useMemo(() => weeks.find(w => !w.completed) || null, [weeks])
+  const [welcomeContext, setWelcomeContext] = useState(null)
+  if (
+    !welcomeContext || welcomeContext.user !== user || welcomeContext.loadingPlan !== loadingPlan
+    || welcomeContext.selSubj !== selSubj || welcomeContext.userPlan !== userPlan
+  ) {
+    setWelcomeContext({ user, loadingPlan, selSubj, userPlan })
+    if (!loadingPlan) {
+      let welcomeText
+      if (!user) {
+        welcomeText = 'Bok! Za korištenje AI Profesora moraš biti prijavljen. 👋'
+      } else if (userPlan !== 'pro') {
+        welcomeText = 'Bok! AI Profesor je dostupan isključivo uz **PRO plan**.\n\nNadogradi na /pro i odmah dobivaš pristup — 150 poruka miesečno, plan kontekst i odgovore na hrvatskom. 🎓'
+      } else {
+        const subjectCtx = selSubj ? `Odabrao si **${selSubj.name}**. ` : ''
+        const planCtx = plan
+          ? `Vidim tvoj plan s ${(plan.subjects || []).length} predmeta.${nextWeek ? ` Sljedeći tjedan učiš **${nextWeek.subject_name}** — ${nextWeek.topic}.` : ''} `
+          : 'Nemaš aktivan plan učenja, ali svejedno te mogu pomoći s gradivom. '
+        welcomeText = `Bok! Ja sam tvoj AI Profesor za maturu. ${subjectCtx}${planCtx}Što te zanima?`
+      }
 
-    let welcomeText
-    if (!user) {
-      welcomeText = 'Bok! Za korištenje AI Profesora moraš biti prijavljen. 👋'
-    } else if (userPlan !== 'pro') {
-      welcomeText = 'Bok! AI Profesor je dostupan isključivo uz **PRO plan**.\n\nNadogradi na /pro i odmah dobivaš pristup — 150 poruka miesečno, plan kontekst i odgovore na hrvatskom. 🎓'
-    } else {
-      const subjectCtx = selSubj ? `Odabrao si **${selSubj.name}**. ` : ''
-      const planCtx = plan
-        ? `Vidim tvoj plan s ${(plan.subjects || []).length} predmeta.${nextWeek ? ` Sljedeći tjedan učiš **${nextWeek.subject_name}** — ${nextWeek.topic}.` : ''} `
-        : 'Nemaš aktivan plan učenja, ali svejedno te mogu pomoći s gradivom. '
-      welcomeText = `Bok! Ja sam tvoj AI Profesor za maturu. ${subjectCtx}${planCtx}Što te zanima?`
+      setMessages([{ role: 'ai', text: welcomeText, id: 'welcome' }])
     }
-
-    setMessages([{ role: 'ai', text: welcomeText, id: 'welcome' }])
-  }, [loadingPlan, selSubj, userPlan])
+  }
 
   /* ─── Derivirani kontekst plana ─────────────── */
-  const nextWeek = useMemo(() =>
-    weeks.find(w => !w.completed) || null,
-  [weeks])
-
   const analysis = useMemo(() => {
     if (!weeks.length || !plan?.subjects?.length) return null
     return analyzeplan(weeks, plan.subjects, plan.hours_per_week)
