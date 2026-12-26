@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AI_CUT_OFF_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from '@/lib/ai-usage/messages'
+import { AI_CUT_OFF_MESSAGE, AI_INTERRUPTED_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from '@/lib/ai-usage/messages'
 
 const mocks = vi.hoisted(() => ({
   providerCreate: vi.fn(),
@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   requirePro: vi.fn(),
   checkRateLimit: vi.fn(),
   isAiEndpointsEnabled: vi.fn(),
+  after: vi.fn(),
   reserveUsage: vi.fn(),
   completeUsage: vi.fn(),
   markUsageUncertain: vi.fn(),
@@ -20,6 +21,8 @@ vi.mock('@anthropic-ai/sdk', () => ({
     }
   },
 }))
+
+vi.mock('next/server', async (original) => ({ ...(await original()), after: mocks.after }))
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: mocks.createClient,
@@ -176,7 +179,7 @@ describe('/api/ai contract (W2)', () => {
     })())
     const POST = await loadPost()
     const res = await POST(new Request('http://localhost/api/ai', { method: 'POST', body: JSON.stringify({ mode: 'profesor', messages: [{ role: 'user', content: 'Pitanje' }] }) }))
-    await res.text()
+    expect(await res.text()).toContain(AI_INTERRUPTED_MESSAGE)
     expect(mocks.completeUsage).not.toHaveBeenCalled()
     expect(mocks.markUsageUncertain).toHaveBeenCalledWith({ requestId: 'reservation-1' })
   })
@@ -248,5 +251,24 @@ describe('/api/ai contract (W2)', () => {
     mocks.reserveUsage.mockRejectedValueOnce(limit).mockRejectedValueOnce(limit)
     expect((await ask(body)).status).toBe(429)
     expect(mocks.providerCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it('prekinut odgovor pročita do kraja i obračuna stvarnu potrošnju', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    mocks.providerCreate.mockResolvedValueOnce((async function* () {
+      yield { type: 'message_start', message: { usage: { input_tokens: 45, output_tokens: 0 } } }
+      yield { type: 'content_block_delta', delta: { text: 'Prvi dio' } }
+      await gate
+      yield { type: 'content_block_delta', delta: { text: 'nastavak' } }
+      yield { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 300 } }
+    })())
+    const reader = (await ask({ mode: 'profesor', messages: [{ role: 'user', content: 'Pitanje' }] })).body.getReader()
+    await reader.read()
+    await reader.cancel()
+    release()
+    await mocks.after.mock.calls[0][0]
+    expect(mocks.completeUsage).toHaveBeenCalledWith(expect.objectContaining({ usage: { input_tokens: 45, output_tokens: 300 } }))
+    expect(mocks.markUsageUncertain).not.toHaveBeenCalled()
   })
 })

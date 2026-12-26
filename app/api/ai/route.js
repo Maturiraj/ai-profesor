@@ -1,12 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { requirePro } from "@/lib/billing/requirePro";
 import { isAiEndpointsEnabled } from "@/lib/config/featureFlags";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { reserveUsage, completeUsage, markUsageUncertain, releaseUsage } from "@/lib/ai-usage/ledger";
 import { cheaperChoice, chooseModel } from "@/lib/ai-usage/models";
-import { AI_CUT_OFF_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from "@/lib/ai-usage/messages";
+import { AI_CUT_OFF_MESSAGE, AI_INTERRUPTED_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from "@/lib/ai-usage/messages";
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -24,6 +24,10 @@ const PROFESOR_SYSTEM =
   "gradivo mature i prijemnih ispita. Uvijek odgovaraj na hrvatskom. Budi koncizan i precizan. " +
   "Za matematiku i fiziku koristi Unicode simbole. Strukturiraj odgovor: kratko objasni, daj " +
   "primjer, zaključi. Maksimalno 4–5 rečenica ili koraci za zadatke.";
+
+// Poziv modela prekida se prije isteka funkcije, da obračun uvijek stigne završiti.
+export const maxDuration = 300;
+const PROVIDER_TIMEOUT_MS = 240_000;
 
 const AI_RATE_LIMIT_MS = 8_000;
 const MAX_EXPLAIN_CHARS = 2000;
@@ -169,7 +173,7 @@ export async function POST(req) {
         system,
         messages: anthropicMessages,
         stream: true,
-      });
+      }, { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
     } catch (error) {
       if ([400, 401, 403, 429].includes(error?.status)) await releaseUsage({ requestId });
       else await markUsageUncertain({ requestId });
@@ -180,14 +184,20 @@ export async function POST(req) {
     const textEvent = (text) =>
       encoder.encode(`data: ${JSON.stringify({ type: "content_block_delta", delta: { text } })}\n\n`);
 
+    // Kad učenik prekine odgovor, ostatak se pročita bez slanja. Tako se obračuna stvarna
+    // potrošnja, a rezervacija ne ostaje zauzeta do kraja mjeseca. after() drži funkciju živom.
     let cancelled = false;
+    let markSettled;
+    after(new Promise((resolve) => { markSettled = resolve; }));
     const readableStream = new ReadableStream({
       async start(controller) {
+        const send = (text) => {
+          if (!cancelled) controller.enqueue(textEvent(text));
+        };
         let usage = null;
         let finalUsageReceived = false;
         try {
           for await (const event of stream) {
-            if (cancelled) break;
             if (event.type === "message_start" && event.message?.usage) usage = { ...event.message.usage };
             if (event.type === "message_delta" && event.usage) {
               // Završni događaj smije imati null za polja koja je početni već javio.
@@ -195,28 +205,26 @@ export async function POST(req) {
               usage = { ...usage, ...Object.fromEntries(known) };
               finalUsageReceived = true;
             }
-            if (event.type === "content_block_delta" && event.delta?.text) {
-              controller.enqueue(textEvent(event.delta.text));
-            }
-            if (event.type === "message_delta" && event.delta?.stop_reason === "refusal") {
-              controller.enqueue(textEvent(AI_REFUSED_MESSAGE));
-            }
-            if (event.type === "message_delta" && event.delta?.stop_reason === "max_tokens") {
-              controller.enqueue(textEvent(`\n\n${AI_CUT_OFF_MESSAGE}`));
-            }
+            if (event.type === "content_block_delta" && event.delta?.text) send(event.delta.text);
+            if (event.type === "message_delta" && event.delta?.stop_reason === "refusal") send(AI_REFUSED_MESSAGE);
+            if (event.type === "message_delta" && event.delta?.stop_reason === "max_tokens") send(`\n\n${AI_CUT_OFF_MESSAGE}`);
           }
-          if (cancelled) return;
           if (finalUsageReceived) await completeUsage({ requestId, model, usage });
-          else await markUsageUncertain({ requestId });
-          controller.close();
+          else {
+            // Istek vremena završava petlju bez iznimke.
+            await markUsageUncertain({ requestId });
+            send(`\n\n${AI_INTERRUPTED_MESSAGE}`);
+          }
+          if (!cancelled) controller.close();
         } catch (error) {
           await markUsageUncertain({ requestId }).catch(() => {});
           if (!cancelled) controller.error(error);
+        } finally {
+          markSettled();
         }
       },
       cancel() {
         cancelled = true;
-        markUsageUncertain({ requestId }).catch(() => {});
       },
     });
 
