@@ -5,7 +5,10 @@ import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { usePageTracking } from '@/lib/hooks/usePageTracking'
 import { analyzeplan } from '@/lib/hooks/useAdaptivePlan'
+import { PLANS } from '@/lib/billing/plans'
 import { AI_LIMIT_MESSAGE } from '@/lib/ai-usage/messages'
+
+const eur = (amount) => `${amount.toFixed(2).replace('.', ',')} €`
 
 /* ─── Predmeti za selector ─────────────────────── */
 const SUBJECTS = [
@@ -128,7 +131,7 @@ export default function AIProfessorPage() {
   // Sidebar state
   const [selSubj,  setSelSubj]  = useState(null)
   const [userPlan, setUserPlan] = useState(null)  // 'pro' | 'starter' | null
-  const [usage,    setUsage]    = useState({ used: 0, limit: 150, budgetUsedPct: 0, costUsd: 0, budgetUsd: 0, available: false })
+  const [usage,    setUsage]    = useState({ used: 0, limit: 150, budgetUsedPct: 0, costEur: 0, budgetEur: 0, available: false })
 
   // Promjena računa odmah briše podatke prethodnog korisnika.
   const [previousUser, setPreviousUser] = useState(user)
@@ -137,7 +140,7 @@ export default function AIProfessorPage() {
     setPlan(null)
     setWeeks([])
     setUserPlan(null)
-    setUsage({ used: 0, limit: 150, budgetUsedPct: 0, costUsd: 0, budgetUsd: 0, available: false })
+    setUsage({ used: 0, limit: 150, budgetUsedPct: 0, costEur: 0, budgetEur: 0, available: false })
     setMessages([])
     setLoadingPlan(!!user)
   }
@@ -158,9 +161,9 @@ export default function AIProfessorPage() {
       setUsage({
         used: Number(stats.messageCount) || 0,
         limit: Number(stats.messageLimit) || 150,
-        budgetUsedPct: Math.min(100, Math.round(100 * (spent + Number(stats.reservedMicroUsd || 0)) / budget)),
-        costUsd: spent / 1000000,
-        budgetUsd: budget / 1000000,
+        budgetUsedPct: Math.min(100, Math.floor(100 * spent / budget)),
+        costEur: Number(stats.usedEur) || 0,
+        budgetEur: Number(stats.budgetEur) || 0,
         available: true,
       })
     } catch {
@@ -254,36 +257,22 @@ export default function AIProfessorPage() {
   const totalWeeks     = weeks.length
   const napredakPct    = totalWeeks ? Math.round((completedWeeks / totalWeeks) * 100) : 0
 
-  /* ─── System prompt ─────────────────────────── */
-  const buildSystemPrompt = useCallback(() => {
-    const danaDoMature = Math.max(0, Math.ceil((new Date('2026-06-01') - new Date()) / (1000 * 60 * 60 * 24)))
-    const subjects     = (plan?.subjects || []).map(s => s.name).join(', ')
-
-    let prompt = `Ti si AI Profesor za državnu maturu u Hrvatskoj. Odgovaraj ISKLJUČIVO na pitanja vezana uz gradivo mature i prijemnih ispita. Uvijek odgovaraj na hrvatskom. Budi koncizan i precizan — maturanti trebaju jasna, brza objašnjenja. Za matematiku i fiziku koristi Unicode simbole (∫, Δ, π, α, β, ²…). Strukturiraj odgovor: kratko objasni, daj primjer, zaključi. Maksimalno 4–5 rečenica ili koraci za zadatke.`
-
-    if (selSubj) {
-      prompt += `\n\nAktivni predmet: ${selSubj.name}. Fokusiraj se na gradivo ovog predmeta za državnu maturu.`
-    }
-
+  /* ─── Kontekst za profesora ─────────────────── */
+  // Samo činjenice. Uputu modelu sastavlja poslužitelj.
+  const buildContext = useCallback(() => {
+    const lines = []
+    if (selSubj) lines.push(`Aktivni predmet: ${selSubj.name}`)
     if (plan) {
-      prompt += `\n\nKORISNIKOV PLAN UČENJA:
-- Predmeti: ${subjects}
-- Tempo: ${plan.hours_per_week}h/tjedan
-- Napredak: ${napredakPct}% (${completedWeeks}/${totalWeeks} tjedana završeno)
-- Dana do mature: ${danaDoMature}`
-
-      if (nextWeek) {
-        prompt += `\n- Sljedeći tjedan: ${nextWeek.subject_name} — ${nextWeek.topic} (${nextWeek.hours}h)`
-      }
-      if (analysis?.warnings?.length > 0) {
-        prompt += `\n- Upozorenja: ${analysis.warnings.map(w => w.message).join('; ')}`
-      }
-      if (analysis?.laggingSubjects?.length > 0) {
-        prompt += `\n- Predmeti koji zaostaju: ${analysis.laggingSubjects.map(s => s.name).join(', ')}`
-      }
+      lines.push(
+        `Predmeti u planu učenja: ${(plan.subjects || []).map(s => s.name).join(', ')}`,
+        `Tempo: ${plan.hours_per_week}h/tjedan`,
+        `Napredak: ${napredakPct}% (${completedWeeks}/${totalWeeks} tjedana završeno)`,
+      )
+      if (nextWeek) lines.push(`Sljedeći tjedan: ${nextWeek.subject_name} — ${nextWeek.topic} (${nextWeek.hours}h)`)
+      if (analysis?.warnings?.length > 0) lines.push(`Upozorenja: ${analysis.warnings.map(w => w.message).join('; ')}`)
+      if (analysis?.laggingSubjects?.length > 0) lines.push(`Predmeti koji zaostaju: ${analysis.laggingSubjects.map(s => s.name).join(', ')}`)
     }
-
-    return prompt
+    return lines.join('\n')
   }, [plan, selSubj, napredakPct, completedWeeks, totalWeeks, nextWeek, analysis])
 
   /* ─── Auto-scroll ───────────────────────────── */
@@ -301,7 +290,7 @@ export default function AIProfessorPage() {
       return
     }
     if (userPlan !== 'pro') {
-      setMessages(m => [...m, { role: 'ai', text: 'AI Profesor je dostupan uz **PRO plan** (19,99 €/mj). Nadogradi na /pro.', id: Date.now() }])
+      setMessages(m => [...m, { role: 'ai', text: `AI Profesor je dostupan uz **PRO plan** (${PLANS.pro.priceLabel}). Nadogradi na /pro.`, id: Date.now() }])
       return
     }
     if (!usage.available) {
@@ -340,7 +329,8 @@ export default function AIProfessorPage() {
         signal: abortRef.current.signal,
         body: JSON.stringify({
           mode:     'profesor',
-          system:   buildSystemPrompt(),
+          context:  buildContext(),
+          subject:  selSubj?.id,
           messages: apiHistory,
         }),
       })
@@ -406,7 +396,7 @@ export default function AIProfessorPage() {
     setStreaming(false)
     await refreshUsage()
     setTimeout(() => inputRef.current?.focus(), 50)
-  }, [input, messages, loading, user, userPlan, usage, buildSystemPrompt, refreshUsage])
+  }, [input, messages, loading, user, userPlan, usage, buildContext, refreshUsage, selSubj])
 
   /* ─── Abort ─────────────────────────────────── */
   const abort = () => {
@@ -503,7 +493,7 @@ export default function AIProfessorPage() {
               {usage.available && (
                 <>
                   <div style={{ fontSize: 10, color: 'var(--muted)', marginBottom: 3, marginTop: 6 }}>
-                    AI budžet: ${usage.costUsd.toFixed(2)} / ${usage.budgetUsd.toFixed(2)}
+                    AI budžet: {eur(usage.costEur)} / {eur(usage.budgetEur)}
                   </div>
                   <div style={{ height: 3, background: 'rgba(255,255,255,.06)', borderRadius: 99, overflow: 'hidden', marginBottom: 4 }}>
                     <div style={{ width: `${usage.budgetUsedPct}%`, height: '100%', background: usage.budgetUsedPct > 80 ? '#f87171' : usageColor, borderRadius: 99, transition: 'width .4s' }} />
@@ -511,7 +501,7 @@ export default function AIProfessorPage() {
                 </>
               )}
               <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 2 }}>
-                PRO · {usage.limit} poruka/mj · {usage.available ? `$${usage.budgetUsd.toFixed(2)} budžet` : 'potrošnja nedostupna'} · Reset 1. u mj.
+                PRO · {usage.limit} poruka/mj · {usage.available ? `${eur(usage.budgetEur)} budžet` : 'potrošnja nedostupna'} · Reset 1. u mj.
               </div>
             </div>
           )}
@@ -577,7 +567,7 @@ export default function AIProfessorPage() {
                   🔒 AI Profesor je dostupan uz PRO plan
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-                  150 poruka/mj · Plan kontekst · Streaming odgovori · 19,99€/mj
+                  150 poruka/mj · Plan kontekst · Streaming odgovori · {PLANS.pro.priceLabel}
                 </div>
               </div>
               <button onClick={() => router.push('/pro')} style={{
@@ -672,7 +662,7 @@ export default function AIProfessorPage() {
             {userPlan === 'pro' && (
               <span style={{ color: remaining <= 10 ? '#f87171' : 'var(--muted)' }}>
                 {usage.available ? remaining : '—'} / {usage.limit} poruka ovaj mj.
-                {usage.costUsd > 0 && ` · $${usage.costUsd?.toFixed(2)}`}
+                {usage.costEur > 0 && ` · ${eur(usage.costEur)}`}
               </span>
             )}
           </div>
