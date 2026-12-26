@@ -7,6 +7,8 @@ import { usePageTracking } from '@/lib/hooks/usePageTracking'
 import { analyzeplan } from '@/lib/hooks/useAdaptivePlan'
 import { AI_LIMIT_MESSAGE } from '@/lib/ai-usage/messages'
 
+const eur = (amount) => `${amount.toFixed(2).replace('.', ',')} €`
+
 /* ─── Predmeti za selector ─────────────────────── */
 const SUBJECTS = [
   { id: 'mat-a', name: 'Matematika A', sym: '∑', color: '#818cf8', tag: 'Obavezni' },
@@ -128,7 +130,7 @@ export default function AIProfessorPage() {
   // Sidebar state
   const [selSubj,  setSelSubj]  = useState(null)
   const [userPlan, setUserPlan] = useState(null)  // 'pro' | 'starter' | null
-  const [usage,    setUsage]    = useState({ used: 0, limit: 150, budgetUsedPct: 0, costUsd: 0, budgetUsd: 0, available: false })
+  const [usage,    setUsage]    = useState({ used: 0, limit: 150, budgetUsedPct: 0, costEur: 0, budgetEur: 0, available: false })
 
   // Promjena računa odmah briše podatke prethodnog korisnika.
   const [previousUser, setPreviousUser] = useState(user)
@@ -137,7 +139,7 @@ export default function AIProfessorPage() {
     setPlan(null)
     setWeeks([])
     setUserPlan(null)
-    setUsage({ used: 0, limit: 150, budgetUsedPct: 0, costUsd: 0, budgetUsd: 0, available: false })
+    setUsage({ used: 0, limit: 150, budgetUsedPct: 0, costEur: 0, budgetEur: 0, available: false })
     setMessages([])
     setLoadingPlan(!!user)
   }
@@ -159,8 +161,8 @@ export default function AIProfessorPage() {
         used: Number(stats.messageCount) || 0,
         limit: Number(stats.messageLimit) || 150,
         budgetUsedPct: Math.min(100, Math.round(100 * (spent + Number(stats.reservedMicroUsd || 0)) / budget)),
-        costUsd: spent / 1000000,
-        budgetUsd: budget / 1000000,
+        costEur: Number(stats.usedEur) || 0,
+        budgetEur: Number(stats.budgetEur) || 0,
         available: true,
       })
     } catch {
@@ -503,7 +505,7 @@ export default function AIProfessorPage() {
               {usage.available && (
                 <>
                   <div style={{ fontSize: 10, color: 'var(--muted)', marginBottom: 3, marginTop: 6 }}>
-                    AI budžet: ${usage.costUsd.toFixed(2)} / ${usage.budgetUsd.toFixed(2)}
+                    AI budžet: {eur(usage.costEur)} / {eur(usage.budgetEur)}
                   </div>
                   <div style={{ height: 3, background: 'rgba(255,255,255,.06)', borderRadius: 99, overflow: 'hidden', marginBottom: 4 }}>
                     <div style={{ width: `${usage.budgetUsedPct}%`, height: '100%', background: usage.budgetUsedPct > 80 ? '#f87171' : usageColor, borderRadius: 99, transition: 'width .4s' }} />
@@ -511,7 +513,7 @@ export default function AIProfessorPage() {
                 </>
               )}
               <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 2 }}>
-                PRO · {usage.limit} poruka/mj · {usage.available ? `$${usage.budgetUsd.toFixed(2)} budžet` : 'potrošnja nedostupna'} · Reset 1. u mj.
+                PRO · {usage.limit} poruka/mj · {usage.available ? `${eur(usage.budgetEur)} budžet` : 'potrošnja nedostupna'} · Reset 1. u mj.
               </div>
             </div>
           )}
@@ -672,7 +674,7 @@ export default function AIProfessorPage() {
             {userPlan === 'pro' && (
               <span style={{ color: remaining <= 10 ? '#f87171' : 'var(--muted)' }}>
                 {usage.available ? remaining : '—'} / {usage.limit} poruka ovaj mj.
-                {usage.costUsd > 0 && ` · $${usage.costUsd?.toFixed(2)}`}
+                {usage.costEur > 0 && ` · ${eur(usage.costEur)}`}
               </span>
             )}
           </div>

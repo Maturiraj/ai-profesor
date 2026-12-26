@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { requirePro } from "@/lib/billing/requirePro";
 import { isAiEndpointsEnabled } from "@/lib/config/featureFlags";
@@ -180,14 +180,20 @@ export async function POST(req) {
     const textEvent = (text) =>
       encoder.encode(`data: ${JSON.stringify({ type: "content_block_delta", delta: { text } })}\n\n`);
 
+    // Kad učenik prekine odgovor, ostatak se pročita bez slanja. Tako se obračuna stvarna
+    // potrošnja, a rezervacija ne ostaje zauzeta do kraja mjeseca. after() drži funkciju živom.
     let cancelled = false;
+    let markSettled;
+    after(new Promise((resolve) => { markSettled = resolve; }));
     const readableStream = new ReadableStream({
       async start(controller) {
+        const send = (text) => {
+          if (!cancelled) controller.enqueue(textEvent(text));
+        };
         let usage = null;
         let finalUsageReceived = false;
         try {
           for await (const event of stream) {
-            if (cancelled) break;
             if (event.type === "message_start" && event.message?.usage) usage = { ...event.message.usage };
             if (event.type === "message_delta" && event.usage) {
               // Završni događaj smije imati null za polja koja je početni već javio.
@@ -195,28 +201,22 @@ export async function POST(req) {
               usage = { ...usage, ...Object.fromEntries(known) };
               finalUsageReceived = true;
             }
-            if (event.type === "content_block_delta" && event.delta?.text) {
-              controller.enqueue(textEvent(event.delta.text));
-            }
-            if (event.type === "message_delta" && event.delta?.stop_reason === "refusal") {
-              controller.enqueue(textEvent(AI_REFUSED_MESSAGE));
-            }
-            if (event.type === "message_delta" && event.delta?.stop_reason === "max_tokens") {
-              controller.enqueue(textEvent(`\n\n${AI_CUT_OFF_MESSAGE}`));
-            }
+            if (event.type === "content_block_delta" && event.delta?.text) send(event.delta.text);
+            if (event.type === "message_delta" && event.delta?.stop_reason === "refusal") send(AI_REFUSED_MESSAGE);
+            if (event.type === "message_delta" && event.delta?.stop_reason === "max_tokens") send(`\n\n${AI_CUT_OFF_MESSAGE}`);
           }
-          if (cancelled) return;
           if (finalUsageReceived) await completeUsage({ requestId, model, usage });
           else await markUsageUncertain({ requestId });
-          controller.close();
+          if (!cancelled) controller.close();
         } catch (error) {
           await markUsageUncertain({ requestId }).catch(() => {});
           if (!cancelled) controller.error(error);
+        } finally {
+          markSettled();
         }
       },
       cancel() {
         cancelled = true;
-        markUsageUncertain({ requestId }).catch(() => {});
       },
     });
 
