@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AI_CUT_OFF_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from '@/lib/ai-usage/messages'
+import { AI_CUT_OFF_MESSAGE, AI_INTERRUPTED_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from '@/lib/ai-usage/messages'
 
 const mocks = vi.hoisted(() => ({
   providerCreate: vi.fn(),
@@ -179,7 +179,7 @@ describe('/api/ai contract (W2)', () => {
     })())
     const POST = await loadPost()
     const res = await POST(new Request('http://localhost/api/ai', { method: 'POST', body: JSON.stringify({ mode: 'profesor', messages: [{ role: 'user', content: 'Pitanje' }] }) }))
-    await res.text()
+    expect(await res.text()).toContain(AI_INTERRUPTED_MESSAGE)
     expect(mocks.completeUsage).not.toHaveBeenCalled()
     expect(mocks.markUsageUncertain).toHaveBeenCalledWith({ requestId: 'reservation-1' })
   })
