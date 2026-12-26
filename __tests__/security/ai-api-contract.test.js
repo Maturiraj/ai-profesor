@@ -236,4 +236,17 @@ describe('/api/ai contract (W2)', () => {
     expect(mocks.providerCreate.mock.calls[0][0].messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
     expect((await ask({ mode: 'profesor', messages: [{ role: 'user', content: 'a'.repeat(4001) }] })).status).toBe(400)
   })
+
+  it('kad Sonnet ne stane u ostatak limita odgovara Haiku, a kad ni on ne stane javlja limit', async () => {
+    const limit = Object.assign(new Error('limit'), { code: 'AI_BUDGET_EXCEEDED' })
+    const body = { mode: 'profesor', messages: [{ role: 'user', content: 'Dokaži tvrdnju.' }] }
+    mocks.reserveUsage.mockRejectedValueOnce(limit)
+    expect((await ask(body)).status).toBe(200)
+    expect(mocks.reserveUsage.mock.calls.map(([call]) => call.model)).toEqual(['claude-sonnet-5-6', 'claude-haiku-5-5'])
+    expect(mocks.providerCreate.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 4000 })
+
+    mocks.reserveUsage.mockRejectedValueOnce(limit).mockRejectedValueOnce(limit)
+    expect((await ask(body)).status).toBe(429)
+    expect(mocks.providerCreate).toHaveBeenCalledTimes(1)
+  })
 })

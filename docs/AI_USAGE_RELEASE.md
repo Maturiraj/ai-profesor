@@ -22,7 +22,7 @@ Datum: 22. rujna 2026. Prva etapa obračunava stvarne Anthropic API tokene u mil
 ## Pristup i modeli (26. prosinca 2026.)
 
 - AI je dio samo Pro plana. `/api/ai` to provjerava u oba načina rada; rute drugih modula prelaze zasebno, u svojim repozitorijima.
-- Izbor modela je na jednom mjestu, u `lib/ai-usage/models.js`. Haiku 5.5 je zadan. Sonnet 5.6 dobivaju drugo objašnjenje, dokaz, izvod ili analiza te dugo pitanje.
+- Izbor modela je na jednom mjestu, u `lib/ai-usage/models.js`. Haiku 5.5 je zadan. Sonnet 5.6 dobivaju drugo objašnjenje, dokaz, izvod ili analiza te dugo pitanje. Kad rezervacija za Sonnet ne stane u ostatak limita, odgovara Haiku.
 - `max_tokens` ograničava razmišljanje i odgovor zajedno, a oba se naplaćuju kao izlaz, pa rezervacija po `max_tokens` pokriva cijeli izlaz. Tko uključi međuspremnik upita, mora rezervirati s `usesCache: true`.
 - Zamjenski model nakon odbijanja (`fallbacks`) nije uključen jer ledger obračunava jedan model po zahtjevu. Učenik umjesto toga dobiva poruku.
 - Granica od 150 poruka i mjesečni iznos ostaju. Poruka o potrošenom limitu je u `lib/ai-usage/messages.js`.

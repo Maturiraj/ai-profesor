@@ -5,7 +5,7 @@ import { requirePro } from "@/lib/billing/requirePro";
 import { isAiEndpointsEnabled } from "@/lib/config/featureFlags";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { reserveUsage, completeUsage, markUsageUncertain, releaseUsage } from "@/lib/ai-usage/ledger";
-import { chooseModel } from "@/lib/ai-usage/models";
+import { cheaperChoice, chooseModel } from "@/lib/ai-usage/models";
 import { AI_CUT_OFF_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from "@/lib/ai-usage/messages";
 
 const anthropic = new Anthropic({
@@ -134,17 +134,30 @@ export async function POST(req) {
       anthropicMessages = messages.slice(messages.findIndex((m) => m.role === "user"));
     }
 
-    const { model, effort, maxTokens } = chooseModel({ mode, messages: anthropicMessages });
-    const { requestId } = await reserveUsage({
-      userId: user.id,
-      feature,
-      tier: "pro",
-      model,
-      // UTF-8 length plus envelope overhead is deliberately conservative.
-      estimatedInputTokens: new TextEncoder().encode(JSON.stringify({ system, messages: anthropicMessages })).length + 2048,
-      // max_tokens ograničava razmišljanje i odgovor zajedno.
-      maxOutputTokens: maxTokens,
-    });
+    const reserve = ({ model, maxTokens }) =>
+      reserveUsage({
+        userId: user.id,
+        feature,
+        tier: "pro",
+        model,
+        // UTF-8 length plus envelope overhead is deliberately conservative.
+        estimatedInputTokens: new TextEncoder().encode(JSON.stringify({ system, messages: anthropicMessages })).length + 2048,
+        // max_tokens ograničava razmišljanje i odgovor zajedno.
+        maxOutputTokens: maxTokens,
+      });
+
+    let choice = chooseModel({ mode, messages: anthropicMessages });
+    let reservation;
+    try {
+      reservation = await reserve(choice);
+    } catch (error) {
+      const cheaper = error?.code === "AI_BUDGET_EXCEEDED" ? cheaperChoice(choice) : null;
+      if (!cheaper) throw error;
+      choice = cheaper;
+      reservation = await reserve(choice);
+    }
+    const { requestId } = reservation;
+    const { model, effort, maxTokens } = choice;
 
     let stream;
     try {
