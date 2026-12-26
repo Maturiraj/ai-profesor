@@ -622,7 +622,7 @@ export default function AIProfessorPage() {
                 !usage.available       ? 'Potrošnja trenutno nije dostupna' :
                 remaining === 0 || usage.budgetUsedPct >= 100 ? 'Mjesečni limit je potrošen, obnavlja se 1. u mjesecu' :
                 selSubj                ? `Pitaj o ${selSubj.name}...` :
-                                         'Postavi pitanje o gradivu mature...'
+                                         'Odaberi predmet i postavi pitanje...'
               }
               rows={1}
               style={{

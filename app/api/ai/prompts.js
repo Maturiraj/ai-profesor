@@ -44,7 +44,8 @@ export function resolveMode(body) {
 // Za manji model: u usporedbi je preskakao korake i jedinice.
 const STEPS_RULE =
   " U zadacima najprije navedi zakon, formulu ili uvjet koji koristiš i zašto vrijedi, zatim svaki korak u svom retku, s mjernim jedinicama. " +
-  "Ne preskači međukorake. Piši potpunim i gramatički točnim rečenicama, nazivljem iz hrvatskih udžbenika.";
+  "Ne preskači međukorake; ograničenje duljine ne vrijedi za postupak. Ako zadatak nema dovoljno podataka, reci što nedostaje i ne navodi broj kao rješenje. " +
+  "Piši potpunim i gramatički točnim rečenicama, nazivljem iz hrvatskih udžbenika.";
 
 export const systemPrompt = (mode, { steps = false } = {}) => PROMPTS[mode] + (steps && mode === "profesor" ? STEPS_RULE : "") + DATA_RULE;
 

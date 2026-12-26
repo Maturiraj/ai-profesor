@@ -147,7 +147,7 @@ describe('/api/ai contract (W2)', () => {
   it('never calls provider after budget denial', async () => {
     mocks.reserveUsage.mockRejectedValueOnce(Object.assign(new Error('limit'), { code: 'AI_BUDGET_EXCEEDED' }))
     const POST = await loadPost()
-    const res = await POST(new Request('http://localhost/api/ai', { method: 'POST', body: JSON.stringify({ mode: 'profesor', messages: [{ role: 'user', content: 'Pitanje' }] }) }))
+    const res = await POST(new Request('http://localhost/api/ai', { method: 'POST', body: JSON.stringify({ mode: 'profesor', subject: 'mat-a', messages: [{ role: 'user', content: 'Pitanje' }] }) }))
     expect(res.status).toBe(429)
     await expect(res.json()).resolves.toEqual({ code: 'AI_BUDGET_EXCEEDED', error: AI_LIMIT_MESSAGE })
     expect(mocks.providerCreate).not.toHaveBeenCalled()
@@ -285,7 +285,7 @@ describe('/api/ai contract (W2)', () => {
   })
 
   it('kontekst profesora ide uz prvu poruku i ne utječe na izbor modela', async () => {
-    await ask({ mode: 'profesor', context: 'Dokaži. '.repeat(200), messages: [{ role: 'user', content: 'Što je niz?' }] })
+    await ask({ mode: 'profesor', subject: 'mat-a', context: 'Dokaži. '.repeat(200), messages: [{ role: 'user', content: 'Što je niz?' }] })
     const sent = mocks.providerCreate.mock.calls[0][0]
     expect(sent.model).toBe('claude-haiku-5-5')
     expect(sent.system).toContain('AI Profesor')
