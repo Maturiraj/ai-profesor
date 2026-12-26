@@ -1,16 +1,20 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 
-const file = new URL('../../supabase/migrations/20260922000000_ai_usage_ledger.sql', import.meta.url)
+// Evidencija se traži po sadržaju, jer može biti u jednoj ili više migracija modula server.
+const dir = new URL('../../supabase/migrations/', import.meta.url)
+const creates = /^\s*create\s+(?:table\s+(?:if\s+not\s+exists\s+)?|(?:or\s+replace\s+)?function\s+)(?:public\.)?"?ai_usage_/im
+const ledger = readdirSync(dir).filter(name => name.endsWith('.sql')).sort()
+  .map(name => readFileSync(new URL(name, dir), 'utf8')).filter(sql => creates.test(sql))
 const user = '11111111-1111-4111-8111-111111111111'
 
 async function db() {
   const pg = new PGlite()
   await pg.exec('create schema auth; create table auth.users(id uuid primary key); insert into auth.users values (\'11111111-1111-4111-8111-111111111111\');')
   await pg.exec("create role anon; create role authenticated; create role service_role;")
-  await pg.exec(readFileSync(file, 'utf8'))
+  for (const sql of ledger) await pg.exec(sql)
   return pg
 }
 
