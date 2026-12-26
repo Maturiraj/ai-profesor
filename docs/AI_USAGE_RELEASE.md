@@ -6,7 +6,7 @@ Datum: 22. rujna 2026. Prva etapa obračunava stvarne Anthropic API tokene u mil
 
 | Poziv | Model u kodu | Pristup | Evidencija | Napomena |
 | --- | --- | --- | --- | --- |
-| `/api/ai` profesor | Haiku 5.5, teže Sonnet 5.6 (`lib/ai-usage/models.js`) | Pro | rezervacija + završni stream usage | prekid ostavlja `uncertain` |
+| `/api/ai` profesor | Haiku 5.5, teže Sonnet 5.6 (`lib/ai-usage/models.js`) | Pro | rezervacija + završni stream usage | prekid učenika obračunava stvarnu potrošnju; prekid veze s pružateljem ostavlja `uncertain` |
 | `/api/ai` explain | Haiku 5.5 | Pro | rezervacija + završni stream usage | isti mjesečni račun po korisniku |
 | `/api/ai-simulator` | Sonnet 4.6 | Starter+ | rezervacija + response usage | ograničen izlaz |
 | `/api/generate-study-plan` | Sonnet 4.6 | Pro | rezervacija + response usage | provjera dužine prompta |
@@ -29,7 +29,7 @@ Datum: 22. rujna 2026. Prva etapa obračunava stvarne Anthropic API tokene u mil
 
 ## Usporedba modela
 
-`lib/ai-usage/usporedba/` sadrži devet vlastitih zadataka s računski provjerenim odgovorima. Bez zastavice skripta samo ispisuje najveći trošak: oko 0,02 USD za Haiku i 0,73 USD za Sonnet. Plaćeno pokretanje traži odobrenje. Objašnjenja na hrvatskom ocjenjuje čovjek.
+`lib/ai-usage/usporedba/` sadrži devet vlastitih zadataka s računski provjerenim odgovorima. Bez zastavice skripta samo ispisuje najveći trošak: oko 0,02 EUR za Haiku i 0,68 EUR za Sonnet. Plaćeno pokretanje traži odobrenje. Objašnjenja na hrvatskom ocjenjuje čovjek.
 
 ## Offline provjera budžeta
 
@@ -51,7 +51,7 @@ PostgREST ni stvarnu mrežnu konkurentnost; provjere u nastavku i dalje vrijede.
 
 1. Potvrditi koja je Supabase baza povezana s ovom aplikacijom. Trenutačni repozitorij ne sadržava migracije za stari browser RPC `check_and_increment_ai_usage`; provjeriti stvarnu bazu prije promjene. Ne pokretati migraciju na produkciji bez pregleda rezultata na izoliranoj grani/staging bazi.
 2. Primijeniti `supabase/migrations/20260922000000_ai_usage_ledger.sql` na staging. Testirati istodobne rezervacije, idempotentni završetak, RLS/grantove za `authenticated` i `anon`, prekinuti stream, brisanje korisnika i retenciju. Lokalni PGlite testovi pokrivaju SQL ponašanje, ali ne dokazuju PostgREST i stvarnu mrežnu konkurentnost.
-3. Odabrati mjesečni iznos po planu i postaviti **server-only** `AI_MONTHLY_BUDGET_MICROUSD_PRO` i `AI_MONTHLY_BUDGET_MICROUSD_STARTER` kao pozitivne cijele brojeve (`3000000` znači `$3.00`). Vrijednost prikazana u starom UI-ju nije automatska potvrda cijene plana. Bez valjane konfiguracije novi naplativi poziv staje prije pružatelja.
+3. Postaviti **server-only** `AI_MONTHLY_BUDGET_EUR_PRO=3` (eura po učeniku mjesečno, za sve AI funkcije zajedno; dopušten je zapis `3` ili `3.50`). Ranija varijabla `AI_MONTHLY_BUDGET_MICROUSD_PRO` više se ne čita. `AI_MONTHLY_BUDGET_EUR_STARTER` ne postavljati jer Standard nema AI. Preračun je u `lib/ai-usage/eur.js`: 1 EUR računa se kao 0,95 USD (ECB 24. 12. 2026.: 1,0695), pa je limit 2,85 USD, danas najviše 2,66 EUR. Bez valjane konfiguracije novi naplativi poziv staje prije pružatelja.
 4. Provjeriti aktualni cjenik i modele prije uključivanja; kod modela koji nema cijenu poziv se odbija. Provjeriti da računi ne uključuju dodatne usluge poput web searcha, koje trenutni pozivi ne koriste.
 5. Na stagingu testirati AI Profesora, objašnjenje, simulator, plan, usporedbu i briefing uz stvarni Anthropic završni `usage`. Usporediti mjesečni agregat s Anthropicovim izvještajem. Provjeriti ponašanje pri 429, 503, prekidu i `uncertain` rezervacijama.
    Potvrđeno odbijanje pružatelja (400/401/403/429) oslobađa rezervaciju; nedovršen stream bez završnog `message_delta` ostaje `uncertain` čak i ako iterator završi bez iznimke.

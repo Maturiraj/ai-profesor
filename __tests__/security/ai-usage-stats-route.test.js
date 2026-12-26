@@ -13,7 +13,7 @@ describe('caller-owned AI usage stats', () => {
     m.enabled.mockReturnValue(true)
     m.gate.mockResolvedValue(null)
     m.auth.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: 'owner' } } }) } })
-    m.stats.mockResolvedValue({ usedMicroUsd: 100, budgetMicroUsd: 3000000, coverage: 'partial' })
+    m.stats.mockResolvedValue({ usedMicroUsd: 100, budgetMicroUsd: 2850000, coverage: 'partial' })
   })
   it('ignores a different user ID in the query', async () => {
     const response = await GET(new Request('http://localhost/api/ai/usage?userId=someone-else'))
