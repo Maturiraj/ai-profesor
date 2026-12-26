@@ -29,7 +29,16 @@ Datum: 22. rujna 2026. Prva etapa obračunava stvarne Anthropic API tokene u mil
 
 ## Usporedba modela
 
-`lib/ai-usage/usporedba/` sadrži devet vlastitih zadataka s računski provjerenim odgovorima. Bez zastavice skripta samo ispisuje najveći trošak: oko 0,02 USD za Haiku i 0,73 USD za Sonnet. Plaćeno pokretanje traži odobrenje. Objašnjenja na hrvatskom ocjenjuje čovjek.
+`lib/ai-usage/usporedba/` sadrži 26 vlastitih zadataka iz šest predmeta. Računski odgovori provjereni su programom, a ostali imaju opisni ključ. Bez zastavice skripta samo ispisuje najveći trošak; plaćeno pokretanje traži odobrenje.
+
+Rezultat 26. prosinca 2026. (podagenti `claude-haiku-5-5` i `claude-sonnet-5-6`, po jedan odgovor na zadatak; objašnjenja je ocijenio podagent koji nije znao autora, ljestvica 1–5):
+
+| | Računski točno | Točnost | Jasnoća | Jezik | Bolji odgovor |
+| --- | --- | --- | --- | --- | --- |
+| Haiku 5.5 | 13/13 | 4,58 | 4,19 | 4,54 | 1 |
+| Sonnet 5.6 | 13/13 | 4,96 | 5,00 | 4,85 | 19 |
+
+Šest parova bilo je izjednačeno. Oba modela prepoznala su sve pogrešne pretpostavke i zadatak bez dovoljno podataka. Ozbiljne greške imao je samo Haiku, i to u hrvatskom: u tezi o romanu i u raščlambi rečenice. Zato takva pitanja idu na Sonnet. Uzorak je malen, a okruženje podagenata razlikuje se od aplikacije, pa je ovo smjernica, a ne mjerenje aplikacije.
 
 ## Offline provjera budžeta
 

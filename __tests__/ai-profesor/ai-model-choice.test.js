@@ -9,7 +9,7 @@ describe('izbor modela', () => {
   it.each(['Što je derivacija?', 'Kad je bila Francuska revolucija?', 'Riješi 2x + 3 = 7.', 'Ne razumijem logaritme.'])(
     'kratko prvo pitanje ide na Haiku: %s', (q) => expect(pick([user(q)])).toBe(HAIKU))
 
-  it.each(['Dokaži da je √2 iracionalan.', 'Izvedi formulu za put.', 'Analiziraj pjesmu.', 'a'.repeat(600)])(
+  it.each(['Dokaži da je √2 iracionalan.', 'Izvedi formulu za put.', 'Analiziraj pjesmu.', 'Predloži tezu o krivnji.', 'Koje je vrste zavisna rečenica?', 'a'.repeat(600)])(
     'težak ili dug zadatak ide na Sonnet: %.30s', (q) => expect(pick([user(q)])).toBe(SONNET))
 
   it.each(['Objasni drukčije.', 'Možeš li drugačije?', 'Ne razumijem.', 'Nije mi jasno'])(
