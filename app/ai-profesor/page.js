@@ -324,7 +324,7 @@ export default function AIProfessorPage() {
 
     // Build history — preskoči welcome (index 0), zadrži zadnjih 8
     const allMsgs    = [...messages, userMsg]
-    const history    = allMsgs.slice(1).slice(-8)
+    const history    = allMsgs.slice(1).filter(m => m.text.trim()).slice(-8)
     const apiHistory = history.map(m => ({
       role:    m.role === 'ai' ? 'assistant' : 'user',
       content: m.text,

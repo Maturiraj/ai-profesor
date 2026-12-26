@@ -6,7 +6,7 @@ import { isAiEndpointsEnabled } from "@/lib/config/featureFlags";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { reserveUsage, completeUsage, markUsageUncertain, releaseUsage } from "@/lib/ai-usage/ledger";
 import { cheaperChoice, chooseModel } from "@/lib/ai-usage/models";
-import { AI_CUT_OFF_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from "@/lib/ai-usage/messages";
+import { AI_CUT_OFF_MESSAGE, AI_INTERRUPTED_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from "@/lib/ai-usage/messages";
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -210,7 +210,11 @@ export async function POST(req) {
             if (event.type === "message_delta" && event.delta?.stop_reason === "max_tokens") send(`\n\n${AI_CUT_OFF_MESSAGE}`);
           }
           if (finalUsageReceived) await completeUsage({ requestId, model, usage });
-          else await markUsageUncertain({ requestId });
+          else {
+            // Istek vremena završava petlju bez iznimke.
+            await markUsageUncertain({ requestId });
+            send(`\n\n${AI_INTERRUPTED_MESSAGE}`);
+          }
           if (!cancelled) controller.close();
         } catch (error) {
           await markUsageUncertain({ requestId }).catch(() => {});
