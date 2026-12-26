@@ -39,6 +39,8 @@ const QUICK_PROMPTS = [
 
 /* ─── Formatiranje poruka ──────────────────────── */
 function formatMessage(text) {
+  // Odgovor je tekst, a ne HTML: inače bi i "x < 3" nestao iz prikaza.
+  text = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
   text = text.replace(/`([^`]+)`/g, '<code style="background:rgba(75,123,255,.12);padding:1px 5px;border-radius:4px;font-size:13px;font-family:monospace;">$1</code>')
   text = text.replace(/^\d+\.\s(.+)$/gm, '<div style="display:flex;gap:8px;margin:3px 0;"><span style="color:#4b7bff;font-weight:700;min-width:16px;">•</span><span>$1</span></div>')
@@ -59,6 +61,29 @@ function TypingDots() {
         }} />
       ))}
     </div>
+  )
+}
+
+/* ─── Prijava greške u spremljenom odgovoru ────── */
+function ReportAnswer({ answerId }) {
+  const [state, setState] = useState('idle')
+  const report = async () => {
+    setState('sending')
+    const ok = await fetch('/api/ai/prijava', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answerId }),
+    }).then(res => res.ok, () => false)
+    setState(ok ? 'done' : 'failed')
+  }
+  if (state === 'done') return <div role="status" style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>Hvala, greška je prijavljena.</div>
+  return (
+    <button onClick={report} disabled={state === 'sending'} style={{
+      marginTop: 8, padding: 0, background: 'none', border: 'none', cursor: 'pointer',
+      fontSize: 12, color: 'var(--muted)', textDecoration: 'underline', fontFamily: 'var(--fb)',
+    }}>
+      {state === 'failed' ? 'Prijava nije uspjela. Pokušaj ponovno.' : 'Prijavi grešku u odgovoru'}
+    </button>
   )
 }
 
@@ -102,6 +127,7 @@ function Message({ msg }) {
                 <span className="dot" /><span className="dot" /><span className="dot" />
               </span>
             )}
+            {msg.answerId && !msg.streaming && <ReportAnswer answerId={msg.answerId} />}
           </>
         ) : msg.text}
       </div>
@@ -353,17 +379,23 @@ export default function AIProfessorPage() {
       const reader  = res.body.getReader()
       const decoder = new TextDecoder()
       let fullText  = ''
+      let pending   = ''
 
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
 
-        const chunk = decoder.decode(value)
-        const lines = chunk.split('\n').filter(l => l.startsWith('data: '))
+        // Događaj se može prelomiti između dvaju mrežnih komada.
+        const parts = (pending + decoder.decode(value, { stream: true })).split('\n')
+        pending = parts.pop()
+        const lines = parts.filter(l => l.startsWith('data: '))
 
         for (const line of lines) {
           try {
             const json = JSON.parse(line.slice(6))
+            if (json.type === 'saved_answer') {
+              setMessages(m => m.map(msg => msg.id === aiMsgId ? { ...msg, answerId: json.answerId } : msg))
+            }
             if (json.type === 'content_block_delta' && json.delta?.text) {
               fullText += json.delta.text
               setMessages(m => m.map(msg =>
