@@ -5,7 +5,7 @@ import { requirePro } from "@/lib/billing/requirePro";
 import { isAiEndpointsEnabled } from "@/lib/config/featureFlags";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { reserveUsage, completeUsage, markUsageUncertain, releaseUsage } from "@/lib/ai-usage/ledger";
-import { cheaperChoice, chooseModel } from "@/lib/ai-usage/models";
+import { HAIKU, SUBJECTS, cheaperChoice, chooseModel } from "@/lib/ai-usage/models";
 import { resolveMode, systemPrompt, withContext } from "./prompts";
 import { AI_CUT_OFF_MESSAGE, AI_INTERRUPTED_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from "@/lib/ai-usage/messages";
 
@@ -103,8 +103,10 @@ export async function POST(req) {
       anthropicMessages = messages.slice(messages.findIndex((m) => m.role === "user"));
     }
 
-    const choiceInput = { mode, messages: anthropicMessages };
-    const system = systemPrompt(mode);
+    const subject = body.subject ?? null;
+    if (subject !== null && !SUBJECTS.includes(subject)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    const choiceInput = { mode, subject, messages: anthropicMessages };
+    const systemFor = (model) => systemPrompt(mode, { steps: model === HAIKU });
     anthropicMessages = withContext(body, anthropicMessages);
     if (!anthropicMessages) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
@@ -115,7 +117,7 @@ export async function POST(req) {
         tier: "pro",
         model,
         // UTF-8 length plus envelope overhead is deliberately conservative.
-        estimatedInputTokens: new TextEncoder().encode(JSON.stringify({ system, messages: anthropicMessages })).length + 2048,
+        estimatedInputTokens: new TextEncoder().encode(JSON.stringify({ system: systemFor(model), messages: anthropicMessages })).length + 2048,
         // max_tokens ograničava razmišljanje i odgovor zajedno.
         maxOutputTokens: maxTokens,
       });
@@ -140,7 +142,7 @@ export async function POST(req) {
         max_tokens: maxTokens,
         thinking: { type: "adaptive" },
         output_config: { effort },
-        system,
+        system: systemFor(model),
         messages: anthropicMessages,
         stream: true,
       }, { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });

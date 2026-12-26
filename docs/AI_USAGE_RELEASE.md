@@ -22,14 +22,23 @@ Datum: 22. rujna 2026. Prva etapa obračunava stvarne Anthropic API tokene u mil
 ## Pristup i modeli (26. prosinca 2026.)
 
 - AI je dio samo Pro plana. `/api/ai` to provjerava u oba načina rada; rute drugih modula prelaze zasebno, u svojim repozitorijima.
-- Izbor modela je na jednom mjestu, u `lib/ai-usage/models.js`. Haiku 5.5 je zadan. Sonnet 5.6 dobivaju drugo objašnjenje, dokaz, izvod ili analiza te dugo pitanje. Kad rezervacija za Sonnet ne stane u ostatak limita, odgovara Haiku.
+- Izbor modela je na jednom mjestu, u `lib/ai-usage/models.js`. Haiku 5.5 je zadan. Sonnet 5.6 dobivaju sav hrvatski (po oznaci predmeta s popisa i u razgovoru o pisanju), pitanja profesoru bez odabranog predmeta, „ne razumijem” i drugo objašnjenje, dokaz, izvod ili analiza te dugo pitanje. Haiku dobiva dodatnu uputu da piše sve korake i mjerne jedinice. Kad rezervacija za Sonnet ne stane u ostatak limita, odgovara Haiku.
 - `max_tokens` ograničava razmišljanje i odgovor zajedno, a oba se naplaćuju kao izlaz, pa rezervacija po `max_tokens` pokriva cijeli izlaz. Tko uključi međuspremnik upita, mora rezervirati s `usesCache: true`.
 - Zamjenski model nakon odbijanja (`fallbacks`) nije uključen jer ledger obračunava jedan model po zahtjevu. Učenik umjesto toga dobiva poruku.
 - Granica od 150 poruka i mjesečni iznos ostaju. Poruka o potrošenom limitu je u `lib/ai-usage/messages.js`.
 
 ## Usporedba modela
 
-`lib/ai-usage/usporedba/` sadrži devet vlastitih zadataka s računski provjerenim odgovorima. Bez zastavice skripta samo ispisuje najveći trošak: oko 0,02 EUR za Haiku i 0,68 EUR za Sonnet. Plaćeno pokretanje traži odobrenje. Objašnjenja na hrvatskom ocjenjuje čovjek.
+`lib/ai-usage/usporedba/` sadrži 26 vlastitih zadataka iz šest predmeta. Računski odgovori provjereni su programom, a ostali imaju opisni ključ. Bez zastavice skripta samo ispisuje najveći trošak; plaćeno pokretanje traži odobrenje.
+
+Rezultat 26. prosinca 2026. (podagenti `claude-haiku-5-5` i `claude-sonnet-5-6`, po jedan odgovor na zadatak; objašnjenja je ocijenio podagent koji nije znao autora, ljestvica 1–5):
+
+| | Računski točno | Točnost | Jasnoća | Jezik | Bolji odgovor |
+| --- | --- | --- | --- | --- | --- |
+| Haiku 5.5 | 13/13 | 4,58 | 4,19 | 4,54 | 1 |
+| Sonnet 5.6 | 13/13 | 4,96 | 5,00 | 4,85 | 19 |
+
+Šest parova bilo je izjednačeno. Oba modela prepoznala su sve pogrešne pretpostavke i zadatak bez dovoljno podataka. Ozbiljne greške imao je samo Haiku, i to u hrvatskom: u tezi o romanu i u raščlambi rečenice. Zato sav hrvatski ide na Sonnet. Uz dodatnu uputu o koracima Haiku je ponovio 15 zadataka izvan hrvatskog na kojima je imao neku ocjenu 4 ili nižu. Jasnoća je porasla s 4,20 na 4,87, a točnost (4,80 → 4,67) i jezik (4,67 → 4,47) blago su pali. Jednom je najveću moguću površinu ponudio kao rješenje, pa uputa sada izričito traži da kaže koji podatak nedostaje; na dva takva zadatka zatim je odgovorio ispravno. Uzorak je malen, a okruženje podagenata razlikuje se od aplikacije, pa je ovo smjernica, a ne mjerenje aplikacije.
 
 ## Offline provjera budžeta
 

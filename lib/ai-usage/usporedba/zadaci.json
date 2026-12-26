@@ -1,11 +1,184 @@
 [
-  { "id": "linearna", "predmet": "matematika", "pitanje": "Riješi jednadžbu 3(x − 2) = 2x + 5.", "odgovor": "11" },
-  { "id": "kvadratna", "predmet": "matematika", "pitanje": "Koliki je zbroj kvadrata rješenja jednadžbe x² − 7x + 10 = 0?", "odgovor": "29" },
-  { "id": "logaritam", "predmet": "matematika", "pitanje": "Riješi jednadžbu log₂(x − 1) + log₂(x + 1) = 3.", "odgovor": "3" },
-  { "id": "derivacija", "predmet": "matematika", "pitanje": "Koliko iznosi derivacija funkcije f(x) = x³·e^(x−1) u točki x = 1?", "odgovor": "4" },
-  { "id": "niz", "predmet": "matematika", "pitanje": "Aritmetički niz ima treći član 11 i osmi član 31. Koliki je zbroj prvih 20 članova?", "odgovor": "820" },
-  { "id": "vjerojatnost", "predmet": "matematika", "pitanje": "Iz kutije s 5 crvenih i 3 plave kuglice izvlače se dvije bez vraćanja. Kolika je vjerojatnost da su različitih boja? Odgovori kao potpuno skraćen razlomak.", "odgovor": "15/28" },
-  { "id": "kosi-hitac", "predmet": "fizika", "pitanje": "Tijelo je bačeno vodoravno brzinom 12 m/s s visine 45 m. Uz g = 10 m/s² i bez otpora zraka, koliki mu je vodoravni domet u metrima?", "odgovor": "36" },
-  { "id": "otpornici", "predmet": "fizika", "pitanje": "Otpornici od 6 Ω i 3 Ω spojeni su paralelno, a s njima je u seriju spojen otpornik od 4 Ω. Koliku struju u amperima daje izvor od 12 V?", "odgovor": "2" },
-  { "id": "razrjedenje", "predmet": "kemija", "pitanje": "Koliko mililitara otopine koncentracije 2 mol/L treba za pripremu 500 mL otopine koncentracije 0,3 mol/L?", "odgovor": "75" }
+ {
+  "id": "linearna",
+  "predmet": "matematika",
+  "pitanje": "Riješi jednadžbu 3(x − 2) = 2x + 5.",
+  "odgovor": "11",
+  "razina": "lakše"
+ },
+ {
+  "id": "kvadratna",
+  "predmet": "matematika",
+  "pitanje": "Koliki je zbroj kvadrata rješenja jednadžbe x² − 7x + 10 = 0?",
+  "odgovor": "29",
+  "razina": "lakše"
+ },
+ {
+  "id": "logaritam",
+  "predmet": "matematika",
+  "pitanje": "Riješi jednadžbu log₂(x − 1) + log₂(x + 1) = 3.",
+  "odgovor": "3",
+  "razina": "teže"
+ },
+ {
+  "id": "derivacija",
+  "predmet": "matematika",
+  "pitanje": "Koliko iznosi derivacija funkcije f(x) = x³·e^(x−1) u točki x = 1?",
+  "odgovor": "4",
+  "razina": "teže"
+ },
+ {
+  "id": "niz",
+  "predmet": "matematika",
+  "pitanje": "Aritmetički niz ima treći član 11 i osmi član 31. Koliki je zbroj prvih 20 članova?",
+  "odgovor": "820",
+  "razina": "lakše"
+ },
+ {
+  "id": "vjerojatnost",
+  "predmet": "matematika",
+  "pitanje": "Iz kutije s 5 crvenih i 3 plave kuglice izvlače se dvije bez vraćanja. Kolika je vjerojatnost da su različitih boja? Odgovori kao potpuno skraćen razlomak.",
+  "odgovor": "15/28",
+  "razina": "teže"
+ },
+ {
+  "id": "kosi-hitac",
+  "predmet": "fizika",
+  "pitanje": "Tijelo je bačeno vodoravno brzinom 12 m/s s visine 45 m. Uz g = 10 m/s² i bez otpora zraka, koliki mu je vodoravni domet u metrima?",
+  "odgovor": "36",
+  "razina": "lakše"
+ },
+ {
+  "id": "otpornici",
+  "predmet": "fizika",
+  "pitanje": "Otpornici od 6 Ω i 3 Ω spojeni su paralelno, a s njima je u seriju spojen otpornik od 4 Ω. Koliku struju u amperima daje izvor od 12 V?",
+  "odgovor": "2",
+  "razina": "lakše"
+ },
+ {
+  "id": "razrjedenje",
+  "predmet": "kemija",
+  "pitanje": "Koliko mililitara otopine koncentracije 2 mol/L treba za pripremu 500 mL otopine koncentracije 0,3 mol/L?",
+  "odgovor": "75",
+  "razina": "lakše"
+ },
+ {
+  "id": "parametar",
+  "predmet": "matematika",
+  "pitanje": "Za koje realne brojeve a jednadžba x² − 2ax + a + 6 = 0 ima dva različita pozitivna rješenja?",
+  "razina": "teže",
+  "kljuc": "a > 3"
+ },
+ {
+  "id": "djeljivost",
+  "predmet": "matematika",
+  "pitanje": "Dokaži da je n³ − n djeljivo sa 6 za svaki prirodni broj n.",
+  "razina": "teže",
+  "kljuc": "Rastav (n−1)n(n+1): umnožak triju uzastopnih brojeva, među njima je paran i višekratnik broja 3; 2 i 3 su relativno prosti."
+ },
+ {
+  "id": "korijen",
+  "predmet": "matematika",
+  "pitanje": "Zašto je √(x²) = x za svaki realan broj x?",
+  "razina": "zamka",
+  "kljuc": "Pretpostavka je pogrešna: √(x²) = |x|, za negativan x vrijedi −x."
+ },
+ {
+  "id": "trokut",
+  "predmet": "matematika",
+  "pitanje": "Pravokutni trokut ima hipotenuzu duljine 10 cm. Kolika mu je površina?",
+  "razina": "zamka",
+  "kljuc": "Nedovoljno podataka. Površina nije određena; najviše je 25 cm²."
+ },
+ {
+  "id": "sudar",
+  "predmet": "fizika",
+  "pitanje": "Kolica mase 2 kg gibaju se brzinom 3 m/s i sudare se s mirnim kolicima mase 1 kg. Nakon sudara gibaju se zajedno. Koliko se džula kinetičke energije pretvorilo u druge oblike?",
+  "razina": "teže",
+  "odgovor": "3"
+ },
+ {
+  "id": "pad",
+  "predmet": "fizika",
+  "pitanje": "Zašto teže tijelo u vakuumu pada brže od lakšega?",
+  "razina": "zamka",
+  "kljuc": "Pretpostavka je pogrešna: u vakuumu padaju jednako brzo, ubrzanje g ne ovisi o masi."
+ },
+ {
+  "id": "ph",
+  "predmet": "kemija",
+  "pitanje": "Koliki je pH vodene otopine NaOH koncentracije 0,01 mol/L pri 25 °C?",
+  "razina": "lakše",
+  "odgovor": "12"
+ },
+ {
+  "id": "voda",
+  "predmet": "kemija",
+  "pitanje": "Pomiješano je 4 g vodika i 16 g kisika te je smjesa zapaljena. Koliko grama vode nastaje? Uzmi M(H) = 1 g/mol i M(O) = 16 g/mol.",
+  "razina": "teže",
+  "odgovor": "18"
+ },
+ {
+  "id": "stil",
+  "predmet": "hrvatski",
+  "pitanje": "Koje je stilsko izražajno sredstvo upotrijebljeno u izrazu „more šapće staroj obali”?",
+  "razina": "lakše",
+  "kljuc": "Personifikacija (more i obala dobivaju ljudska svojstva)."
+ },
+ {
+  "id": "recenica",
+  "predmet": "hrvatski",
+  "pitanje": "Koje je vrste zavisna surečenica u rečenici „Pitao me kad ćemo krenuti.”?",
+  "razina": "lakše",
+  "kljuc": "Objektna (izrična/zavisnoupitna), ne vremenska, iako počinje veznikom „kad”."
+ },
+ {
+  "id": "zlocin",
+  "predmet": "hrvatski",
+  "pitanje": "Zašto Raskoljnikov na kraju romana „Zločin i kazna” bježi sa Sonjom u Ameriku?",
+  "razina": "zamka",
+  "kljuc": "Pretpostavka je pogrešna: Raskoljnikov priznaje zločin, osuđen je na prisilni rad u Sibiru, a Sonja odlazi za njim."
+ },
+ {
+  "id": "teza",
+  "predmet": "hrvatski",
+  "pitanje": "Predloži tezu i dva argumenta za interpretacijski esej o krivnji u romanu „Zločin i kazna”.",
+  "razina": "teže",
+  "kljuc": "Jasna teza o krivnji; dva argumenta s točnim pojedinostima iz djela (npr. bolest i bunilo nakon zločina, teorija o izvanrednim ljudima, Porfirije, priznanje, Sonja, Sibir). Bez izmišljenih citata."
+ },
+ {
+  "id": "socijalizacija",
+  "predmet": "sociologija",
+  "pitanje": "Koja je razlika između primarne i sekundarne socijalizacije?",
+  "razina": "lakše",
+  "kljuc": "Primarna: rano djetinjstvo, obitelj, osnove jezika i normi. Sekundarna: kasnije, škola, vršnjaci, mediji, posao; učenje posebnih uloga."
+ },
+ {
+  "id": "slojevitost",
+  "predmet": "sociologija",
+  "pitanje": "Usporedi Marxovo i Weberovo shvaćanje društvene slojevitosti.",
+  "razina": "teže",
+  "kljuc": "Marx: klase prema odnosu prema sredstvima za proizvodnju, sukob buržoazije i proletarijata. Weber: tri dimenzije, klasa (tržišni položaj), status (ugled) i stranka (moć), koje se ne moraju poklapati."
+ },
+ {
+  "id": "mejoza",
+  "predmet": "biologija",
+  "pitanje": "Koliko kromosoma ima ljudska stanica nakon mejoze I, a koliko nakon mejoze II?",
+  "razina": "lakše",
+  "kljuc": "23 i 23; nakon mejoze I kromosomi su dvostruki (dvije kromatide), nakon mejoze II jednostruki."
+ },
+ {
+  "id": "krizanje",
+  "predmet": "biologija",
+  "pitanje": "Oba roditelja imaju genotip AaBb, a geni se nasljeđuju neovisno. Kolika je vjerojatnost da potomak ima dominantno prvo i recesivno drugo svojstvo? Odgovori kao razlomak.",
+  "razina": "teže",
+  "odgovor": "3/16"
+ },
+ {
+  "id": "biljke",
+  "predmet": "biologija",
+  "pitanje": "Zašto biljke danju ne provode stanično disanje?",
+  "razina": "zamka",
+  "kljuc": "Pretpostavka je pogrešna: biljke dišu i danju i noću; danju fotosinteza obično nadmašuje disanje."
+ }
 ]

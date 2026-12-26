@@ -21,11 +21,18 @@ const computed = {
   'kosi-hitac': 12 * Math.sqrt((2 * 45) / 10),
   otpornici: 12 / (1 / (1 / 6 + 1 / 3) + 4),
   razrjedenje: (500 * 0.3) / 2,
+  sudar: 0.5 * 2 * 3 ** 2 - 0.5 * 3 * ((2 * 3) / 3) ** 2,
+  ph: 14 + Math.log10(0.01),
+  voda: Math.min(4 / 2, (2 * 16) / 32) * 18,
+  krizanje: [...Array(16).keys()].filter((i) => (i & 3) !== 0 && (i >> 2) === 0).length / 16,
 }
 
 it('zadaci za usporedbu modela imaju računski provjerene odgovore', () => {
-  expect(Object.keys(computed)).toEqual(tasks.map((t) => t.id))
-  for (const { id, odgovor } of tasks) {
+  const numeric = tasks.filter((t) => t.odgovor)
+  expect(Object.keys(computed).sort()).toEqual(numeric.map((t) => t.id).sort())
+  // Ostali imaju opisni ključ, koji ocjenjuje čitatelj.
+  for (const task of tasks) expect(Boolean(task.odgovor) !== Boolean(task.kljuc), task.id).toBe(true)
+  for (const { id, odgovor } of numeric) {
     const [a, b = 1] = odgovor.split('/').map(Number)
     expect(computed[id], id).toBeCloseTo(a / b, 6)
   }

@@ -330,6 +330,7 @@ export default function AIProfessorPage() {
         body: JSON.stringify({
           mode:     'profesor',
           context:  buildContext(),
+          subject:  selSubj?.id,
           messages: apiHistory,
         }),
       })
@@ -395,7 +396,7 @@ export default function AIProfessorPage() {
     setStreaming(false)
     await refreshUsage()
     setTimeout(() => inputRef.current?.focus(), 50)
-  }, [input, messages, loading, user, userPlan, usage, buildContext, refreshUsage])
+  }, [input, messages, loading, user, userPlan, usage, buildContext, refreshUsage, selSubj])
 
   /* ─── Abort ─────────────────────────────────── */
   const abort = () => {
@@ -621,7 +622,7 @@ export default function AIProfessorPage() {
                 !usage.available       ? 'Potrošnja trenutno nije dostupna' :
                 remaining === 0 || usage.budgetUsedPct >= 100 ? 'Mjesečni limit je potrošen, obnavlja se 1. u mjesecu' :
                 selSubj                ? `Pitaj o ${selSubj.name}...` :
-                                         'Postavi pitanje o gradivu mature...'
+                                         'Odaberi predmet i postavi pitanje...'
               }
               rows={1}
               style={{
