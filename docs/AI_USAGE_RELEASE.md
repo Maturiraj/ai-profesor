@@ -69,3 +69,14 @@ PostgREST ni stvarnu mrežnu konkurentnost; provjere u nastavku i dalje vrijede.
 ## Povrat i održavanje
 
 Zaustaviti nove AI pozive vraćanjem `AI_ENDPOINTS_ENABLED=false`; ne brisati već obračunate događaje. `ai_usage_prune()` je ograničen na service role i mora se zakazati tek nakon provjere na stagingu: sirovi događaji 90 dana, mjesečni agregati 13 mjeseci. Nepoznate rezervacije ostaju rezervirane dok se sigurno ne pomire; ne oslobađati ih samo zato što je korisnik zatvorio karticu. Zabilježiti broj `uncertain` stavki i provesti ručno pomirenje s izvještajem pružatelja.
+
+## Baza znanja (isključena)
+
+`AI_KNOWLEDGE_ENABLED=true` uključuje bazu znanja u `app/api/ai/znanje/`. Preduvjeti, ovim redom:
+
+1. Primijenjene migracije `20261226115000_attempt_record.sql`, `20261226115100_attempt_record_backfill.sql` i `20261226120000_ai_knowledge.sql` iz modula `server`.
+2. Ruta za ocjenjivanje upisuje pokušaj kao poslužitelj, s `verified = true` i ishodima po zadatku. Do tada svi zadaci ostaju zaključani.
+3. Uvezeni izvori. `question_key` zadatka računa `taskKey()`, a općeg pitanja `questionKey()` iz `app/api/ai/znanje/text.js`. Tekst eseja i sažetka ne uvoziti kao zadatak, jer bi zaključao razgovor o pisanju.
+4. Odgovori pripremljeni kroz `prepareAnswer()`: jedan model piše, drugi provjerava, račun potvrđuje program.
+
+Zadatak zalijepljen u razgovor prepoznaje se po rijetkim nizovima od tri uzastopne riječi. Sve zadatke treba uvesti jednom naredbom, jer se popis nizova računa jednom po naredbi.

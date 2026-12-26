@@ -6,6 +6,8 @@ import { isAiEndpointsEnabled } from "@/lib/config/featureFlags";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { reserveUsage, completeUsage, markUsageUncertain, releaseUsage } from "@/lib/ai-usage/ledger";
 import { HAIKU, SUBJECTS, cheaperChoice, chooseModel } from "@/lib/ai-usage/models";
+import { LOCKED_MESSAGE, citedSources, findKnowledge, mentionsLocked, withSources } from "./znanje/find";
+import { isKnowledgeEnabled } from "./znanje/store";
 import { resolveMode, systemPrompt, withContext } from "./prompts";
 import { AI_CUT_OFF_MESSAGE, AI_INTERRUPTED_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from "@/lib/ai-usage/messages";
 
@@ -32,6 +34,23 @@ function isValidMessage(m, maxChars) {
     m.content.length > 0 &&
     m.content.length <= maxChars
   );
+}
+
+const SSE_HEADERS = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" };
+const encoder = new TextEncoder();
+const sseEvent = (data) => encoder.encode(`data: ${JSON.stringify(data)}\n\n`);
+const textEvent = (text) => sseEvent({ type: "content_block_delta", delta: { text } });
+
+/** Spremljen odgovor u istom obliku kao odgovor modela; bez poziva modela i bez potrošnje. */
+function savedReply({ text, answerId }) {
+  const body = new ReadableStream({
+    start(controller) {
+      if (answerId) controller.enqueue(sseEvent({ type: "saved_answer", answerId }));
+      controller.enqueue(textEvent(text));
+      controller.close();
+    },
+  });
+  return new Response(body, { headers: SSE_HEADERS });
 }
 
 export async function POST(req) {
@@ -105,9 +124,24 @@ export async function POST(req) {
 
     const subject = body.subject ?? null;
     if (subject !== null && !SUBJECTS.includes(subject)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+
+    // Kvar baze znanja prekida zahtjev: bez nje se ne zna je li zadatak još zaključan.
+    // explain je privremena iznimka: simulator u njemu već šalje točan odgovor. Prestaje kad
+    // modul ispiti počne slati taskId, pa se otključanost može provjeriti po oznaci.
+    let sources = [];
+    if (mode !== "explain" && isKnowledgeEnabled()) {
+      if (await mentionsLocked(user.id, body)) return savedReply({ text: LOCKED_MESSAGE });
+      if (mode === "profesor") {
+        const found = await findKnowledge({ userId: user.id, taskId: body.taskId, subject, messages: anthropicMessages });
+        if (!found) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+        if (found.text) return savedReply(found);
+        sources = found.sources;
+      }
+    }
+
     const choiceInput = { mode, subject, messages: anthropicMessages };
-    const systemFor = (model) => systemPrompt(mode, { steps: model === HAIKU });
-    anthropicMessages = withContext(body, anthropicMessages);
+    const systemFor = (model) => systemPrompt(mode, { steps: model === HAIKU, sources: sources.length > 0 });
+    anthropicMessages = withContext(body, withSources(anthropicMessages, sources));
     if (!anthropicMessages) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
     const reserve = ({ model, maxTokens }) =>
@@ -152,14 +186,12 @@ export async function POST(req) {
       throw error;
     }
 
-    const encoder = new TextEncoder();
-    const textEvent = (text) =>
-      encoder.encode(`data: ${JSON.stringify({ type: "content_block_delta", delta: { text } })}\n\n`);
 
     // Kad učenik prekine odgovor, ostatak se pročita bez slanja. Tako se obračuna stvarna
     // potrošnja, a rezervacija ne ostaje zauzeta do kraja mjeseca. after() drži funkciju živom.
     let cancelled = false;
     let markSettled;
+    let answer = "";
     after(new Promise((resolve) => { markSettled = resolve; }));
     const readableStream = new ReadableStream({
       async start(controller) {
@@ -177,7 +209,14 @@ export async function POST(req) {
               usage = { ...usage, ...Object.fromEntries(known) };
               finalUsageReceived = true;
             }
-            if (event.type === "content_block_delta" && event.delta?.text) send(event.delta.text);
+            if (event.type === "content_block_delta" && event.delta?.text) {
+              answer += event.delta.text;
+              send(event.delta.text);
+            }
+            if (event.type === "message_delta" && event.delta?.stop_reason === "end_turn") {
+              const cited = citedSources(answer, sources);
+              if (cited) send(cited);
+            }
             if (event.type === "message_delta" && event.delta?.stop_reason === "refusal") send(AI_REFUSED_MESSAGE);
             if (event.type === "message_delta" && event.delta?.stop_reason === "max_tokens") send(`\n\n${AI_CUT_OFF_MESSAGE}`);
           }
@@ -200,12 +239,7 @@ export async function POST(req) {
       },
     });
 
-    return new Response(readableStream, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-      },
-    });
+    return new Response(readableStream, { headers: SSE_HEADERS });
   } catch (err) {
     console.error("[ai] Error:", err);
     if (err?.code === 'AI_BUDGET_EXCEEDED') return NextResponse.json({ error: AI_LIMIT_MESSAGE, code: err.code }, { status: 429 });
