@@ -353,15 +353,16 @@ export default function AIProfessorPage() {
       const reader  = res.body.getReader()
       const decoder = new TextDecoder()
       let fullText  = ''
+      let buffer    = ''
 
       while (true) {
         const { done, value } = await reader.read()
-        if (done) break
+        // Slovo i redak događaja mogu biti prelomljeni između dva dijela odgovora.
+        buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = done ? '' : lines.pop()
 
-        const chunk = decoder.decode(value)
-        const lines = chunk.split('\n').filter(l => l.startsWith('data: '))
-
-        for (const line of lines) {
+        for (const line of lines.filter(l => l.startsWith('data: '))) {
           try {
             const json = JSON.parse(line.slice(6))
             if (json.type === 'content_block_delta' && json.delta?.text) {
@@ -372,6 +373,7 @@ export default function AIProfessorPage() {
             }
           } catch {}
         }
+        if (done) break
       }
 
       setMessages(m => m.map(msg =>
