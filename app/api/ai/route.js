@@ -25,6 +25,10 @@ const PROFESOR_SYSTEM =
   "Za matematiku i fiziku koristi Unicode simbole. Strukturiraj odgovor: kratko objasni, daj " +
   "primjer, zaključi. Maksimalno 4–5 rečenica ili koraci za zadatke.";
 
+// Poziv modela prekida se prije isteka funkcije, da obračun uvijek stigne završiti.
+export const maxDuration = 300;
+const PROVIDER_TIMEOUT_MS = 240_000;
+
 const AI_RATE_LIMIT_MS = 8_000;
 const MAX_EXPLAIN_CHARS = 2000;
 const MAX_PROFESOR_MSG_CHARS = 4000;
@@ -169,7 +173,7 @@ export async function POST(req) {
         system,
         messages: anthropicMessages,
         stream: true,
-      });
+      }, { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
     } catch (error) {
       if ([400, 401, 403, 429].includes(error?.status)) await releaseUsage({ requestId });
       else await markUsageUncertain({ requestId });

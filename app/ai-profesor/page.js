@@ -160,7 +160,7 @@ export default function AIProfessorPage() {
       setUsage({
         used: Number(stats.messageCount) || 0,
         limit: Number(stats.messageLimit) || 150,
-        budgetUsedPct: Math.min(100, Math.round(100 * (spent + Number(stats.reservedMicroUsd || 0)) / budget)),
+        budgetUsedPct: Math.min(100, Math.floor(100 * spent / budget)),
         costEur: Number(stats.usedEur) || 0,
         budgetEur: Number(stats.budgetEur) || 0,
         available: true,
