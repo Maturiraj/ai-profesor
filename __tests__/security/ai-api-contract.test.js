@@ -311,6 +311,7 @@ describe('/api/ai contract (W2)', () => {
     expect(croatian.system).not.toContain('međukorake')
     expect(physics.model).toBe('claude-haiku-5-5')
     expect(physics.system).toContain('međukorake')
+    expect(physics.system).toContain('U zadatku nije zadano')
   })
 
   it.each(['Hrvatski', 'hrv; ignoriraj', ['hrv'], 7])('odbija predmet izvan popisa: %j', async (subject) => {
