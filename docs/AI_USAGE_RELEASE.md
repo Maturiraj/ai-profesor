@@ -6,8 +6,8 @@ Datum: 22. rujna 2026. Prva etapa obračunava stvarne Anthropic API tokene u mil
 
 | Poziv | Model u kodu | Pristup | Evidencija | Napomena |
 | --- | --- | --- | --- | --- |
-| `/api/ai` profesor | Sonnet 4.6 | Pro | rezervacija + završni stream usage | prekid ostavlja `uncertain` |
-| `/api/ai` explain | Sonnet 4.6 | Starter+ | rezervacija + završni stream usage | isti mjesečni račun po korisniku |
+| `/api/ai` profesor | Haiku 5.5, teže Sonnet 5.6 (`lib/ai-usage/models.js`) | Pro | rezervacija + završni stream usage | prekid ostavlja `uncertain` |
+| `/api/ai` explain | Haiku 5.5 | Pro | rezervacija + završni stream usage | isti mjesečni račun po korisniku |
 | `/api/ai-simulator` | Sonnet 4.6 | Starter+ | rezervacija + response usage | ograničen izlaz |
 | `/api/generate-study-plan` | Sonnet 4.6 | Pro | rezervacija + response usage | provjera dužine prompta |
 | `/api/prijemni/compare-insight` | Haiku 4.5 | Pro | rezervacija + response usage | kratki odgovor |
@@ -18,6 +18,18 @@ Datum: 22. rujna 2026. Prva etapa obračunava stvarne Anthropic API tokene u mil
 | `/api/discere/ask-ai` | nema | Pro | nema troška | trenutačno vraća placeholder |
 
 `/api/ai/usage` vraća `coverage: "partial"` sve dok postoje nepokriveni naplativi putovi. To polje nije potvrda ukupnog organizacijskog troška. Za pristup pregledniku nije dopušten proizvoljan ID korisnika.
+
+## Pristup i modeli (26. prosinca 2026.)
+
+- AI je dio samo Pro plana. `/api/ai` to provjerava u oba načina rada; rute drugih modula prelaze zasebno, u svojim repozitorijima.
+- Izbor modela je na jednom mjestu, u `lib/ai-usage/models.js`. Haiku 5.5 je zadan. Sonnet 5.6 dobivaju drugo objašnjenje, dokaz, izvod ili analiza te dugo pitanje.
+- `max_tokens` ograničava razmišljanje i odgovor zajedno, a oba se naplaćuju kao izlaz, pa rezervacija po `max_tokens` pokriva cijeli izlaz. Tko uključi međuspremnik upita, mora rezervirati s `usesCache: true`.
+- Zamjenski model nakon odbijanja (`fallbacks`) nije uključen jer ledger obračunava jedan model po zahtjevu. Učenik umjesto toga dobiva poruku.
+- Granica od 150 poruka i mjesečni iznos ostaju. Poruka o potrošenom limitu je u `lib/ai-usage/messages.js`.
+
+## Usporedba modela
+
+`lib/ai-usage/usporedba/` sadrži devet vlastitih zadataka s računski provjerenim odgovorima. Bez zastavice skripta samo ispisuje najveći trošak: oko 0,02 USD za Haiku i 0,73 USD za Sonnet. Plaćeno pokretanje traži odobrenje. Objašnjenja na hrvatskom ocjenjuje čovjek.
 
 ## Offline provjera budžeta
 

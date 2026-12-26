@@ -1,11 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { requirePro, requireStandardOrPro } from "@/lib/billing/requirePro";
+import { requirePro } from "@/lib/billing/requirePro";
 import { isAiEndpointsEnabled } from "@/lib/config/featureFlags";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { getUserTier } from "@/lib/billing/subscriptions";
 import { reserveUsage, completeUsage, markUsageUncertain, releaseUsage } from "@/lib/ai-usage/ledger";
+import { chooseModel } from "@/lib/ai-usage/models";
+import { AI_CUT_OFF_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from "@/lib/ai-usage/messages";
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -27,6 +28,8 @@ const PROFESOR_SYSTEM =
 const AI_RATE_LIMIT_MS = 8_000;
 const MAX_EXPLAIN_CHARS = 2000;
 const MAX_PROFESOR_MSG_CHARS = 4000;
+// Raniji odgovor modela vraća se u povijesti i smije biti dulji od učenikove poruke.
+const MAX_PROFESOR_ANSWER_CHARS = 32000;
 const MAX_PROFESOR_MESSAGES = 20;
 const MAX_PROFESOR_SYSTEM_CHARS = 8000;
 
@@ -67,11 +70,9 @@ export async function POST(req) {
     const body = await req.json().catch(() => null);
     const mode = resolveMode(body ?? {});
 
-    // Profesor / multi-turn chat → Pro only. Explain → Standard+.
-    const deny =
-      mode === "profesor"
-        ? await requirePro(req, { source: "ai-profesor" })
-        : await requireStandardOrPro(req, { source: "ai-explain" });
+    // AI je dio samo Pro plana, u oba načina rada.
+    const feature = mode === "profesor" ? "ai-profesor" : "ai-explain";
+    const deny = await requirePro(req, { source: feature });
     if (deny) return deny;
 
     const supabase = await createClient();
@@ -116,7 +117,7 @@ export async function POST(req) {
         !Array.isArray(messages) ||
         messages.length < 1 ||
         messages.length > MAX_PROFESOR_MESSAGES ||
-        !messages.every((m) => isValidMessage(m, MAX_PROFESOR_MSG_CHARS))
+        !messages.every((m) => isValidMessage(m, m?.role === "assistant" ? MAX_PROFESOR_ANSWER_CHARS : MAX_PROFESOR_MSG_CHARS))
       ) {
         return NextResponse.json({ error: "Invalid request" }, { status: 400 });
       }
@@ -129,30 +130,32 @@ export async function POST(req) {
         clientSystem.length > 0 && clientSystem.length <= MAX_PROFESOR_SYSTEM_CHARS
           ? clientSystem
           : PROFESOR_SYSTEM;
-      anthropicMessages = messages;
+      // Skraćena povijest zna početi odgovorom, a razgovor mora početi učenikovom porukom.
+      anthropicMessages = messages.slice(messages.findIndex((m) => m.role === "user"));
     }
 
-    const model = "claude-sonnet-4-6";
-    const maxTokens = mode === "profesor" ? 1200 : 600;
-    const tier = mode === "profesor" ? "pro" : await getUserTier(user.id);
+    const { model, effort, maxTokens } = chooseModel({ mode, messages: anthropicMessages });
     const { requestId } = await reserveUsage({
       userId: user.id,
-      feature: mode === "profesor" ? "ai-profesor" : "ai-explain",
-      tier,
+      feature,
+      tier: "pro",
       model,
       // UTF-8 length plus envelope overhead is deliberately conservative.
       estimatedInputTokens: new TextEncoder().encode(JSON.stringify({ system, messages: anthropicMessages })).length + 2048,
+      // max_tokens ograničava razmišljanje i odgovor zajedno.
       maxOutputTokens: maxTokens,
     });
 
     let stream;
     try {
       stream = await anthropic.messages.create({
-      model,
-      max_tokens: maxTokens,
-      system,
-      messages: anthropicMessages,
-      stream: true,
+        model,
+        max_tokens: maxTokens,
+        thinking: { type: "adaptive" },
+        output_config: { effort },
+        system,
+        messages: anthropicMessages,
+        stream: true,
       });
     } catch (error) {
       if ([400, 401, 403, 429].includes(error?.status)) await releaseUsage({ requestId });
@@ -161,6 +164,8 @@ export async function POST(req) {
     }
 
     const encoder = new TextEncoder();
+    const textEvent = (text) =>
+      encoder.encode(`data: ${JSON.stringify({ type: "content_block_delta", delta: { text } })}\n\n`);
 
     let cancelled = false;
     const readableStream = new ReadableStream({
@@ -172,12 +177,19 @@ export async function POST(req) {
             if (cancelled) break;
             if (event.type === "message_start" && event.message?.usage) usage = { ...event.message.usage };
             if (event.type === "message_delta" && event.usage) {
-              usage = { ...usage, ...event.usage };
+              // Završni događaj smije imati null za polja koja je početni već javio.
+              const known = Object.entries(event.usage).filter(([, value]) => value != null);
+              usage = { ...usage, ...Object.fromEntries(known) };
               finalUsageReceived = true;
             }
             if (event.type === "content_block_delta" && event.delta?.text) {
-              const data = `data: ${JSON.stringify({ type: "content_block_delta", delta: { text: event.delta.text } })}\n\n`;
-              controller.enqueue(encoder.encode(data));
+              controller.enqueue(textEvent(event.delta.text));
+            }
+            if (event.type === "message_delta" && event.delta?.stop_reason === "refusal") {
+              controller.enqueue(textEvent(AI_REFUSED_MESSAGE));
+            }
+            if (event.type === "message_delta" && event.delta?.stop_reason === "max_tokens") {
+              controller.enqueue(textEvent(`\n\n${AI_CUT_OFF_MESSAGE}`));
             }
           }
           if (cancelled) return;
@@ -203,7 +215,7 @@ export async function POST(req) {
     });
   } catch (err) {
     console.error("[ai] Error:", err);
-    if (err?.code === 'AI_BUDGET_EXCEEDED') return NextResponse.json({ error: 'AI budget exceeded', code: err.code }, { status: 429 });
+    if (err?.code === 'AI_BUDGET_EXCEEDED') return NextResponse.json({ error: AI_LIMIT_MESSAGE, code: err.code }, { status: 429 });
     return NextResponse.json({ error: "AI request unavailable" }, { status: 503 });
   }
 }
