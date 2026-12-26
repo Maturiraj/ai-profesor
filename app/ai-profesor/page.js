@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { usePageTracking } from '@/lib/hooks/usePageTracking'
 import { analyzeplan } from '@/lib/hooks/useAdaptivePlan'
+import { PLANS } from '@/lib/billing/plans'
 
 /* ─── Predmeti za selector ─────────────────────── */
 const SUBJECTS = [
@@ -300,7 +301,7 @@ export default function AIProfessorPage() {
       return
     }
     if (userPlan !== 'pro') {
-      setMessages(m => [...m, { role: 'ai', text: 'AI Profesor je dostupan uz **PRO plan** (19,99 €/mj). Nadogradi na /pro.', id: Date.now() }])
+      setMessages(m => [...m, { role: 'ai', text: `AI Profesor je dostupan uz **PRO plan** (${PLANS.pro.priceLabel}). Nadogradi na /pro.`, id: Date.now() }])
       return
     }
     if (!usage.available) {
@@ -563,7 +564,7 @@ export default function AIProfessorPage() {
                   🔒 AI Profesor je dostupan uz PRO plan
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-                  150 poruka/mj · Plan kontekst · Streaming odgovori · 19,99€/mj
+                  150 poruka/mj · Plan kontekst · Streaming odgovori · {PLANS.pro.priceLabel}
                 </div>
               </div>
               <button onClick={() => router.push('/pro')} style={{
