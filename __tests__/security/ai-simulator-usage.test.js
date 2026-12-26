@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ provider: vi.fn(), auth: vi.fn(), gate: vi.fn(), limit: vi.fn(), reserve: vi.fn(), complete: vi.fn(), tier: vi.fn() }))
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { constructor() { this.messages = { create: mocks.provider } } } }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.auth }))
-vi.mock('@/lib/billing/requirePro', () => ({ requireStandardOrPro: mocks.gate }))
+vi.mock('@/lib/billing/requirePro', () => ({ requirePro: mocks.gate, requireStandardOrPro: mocks.gate }))
 vi.mock('@/lib/config/featureFlags', () => ({ isAiEndpointsEnabled: () => true }))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.limit }))
 vi.mock('@/lib/billing/subscriptions', () => ({ getUserTier: mocks.tier }))
@@ -15,7 +15,7 @@ describe('AI simulator usage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.gate.mockResolvedValue(null)
-    mocks.tier.mockResolvedValue('starter')
+    mocks.tier.mockResolvedValue('pro')
     mocks.limit.mockResolvedValue({ limited: false })
     mocks.auth.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) } })
     mocks.reserve.mockResolvedValue({ requestId: 'r-1' })
