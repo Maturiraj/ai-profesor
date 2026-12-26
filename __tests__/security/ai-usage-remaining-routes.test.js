@@ -6,7 +6,7 @@ vi.mock('@/lib/billing/requirePro', () => ({ requirePro: m.gate }))
 vi.mock('@/lib/config/featureFlags', () => ({ isAiEndpointsEnabled: () => true }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: m.user }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: m.admin }))
-vi.mock('@/lib/billing/subscriptions', () => ({ getUserTier: m.tier }))
+vi.mock('@/lib/billing/subscriptions', () => ({ getUserTier: m.tier, loadUserTier: m.tier }))
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { constructor() { this.messages = { create: m.provider } } } }))
 
 import { POST as studyPlan } from '@/app/api/generate-study-plan/route'
