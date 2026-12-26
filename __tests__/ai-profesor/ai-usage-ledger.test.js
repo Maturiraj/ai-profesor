@@ -4,10 +4,15 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 
 // Evidencija se traži po sadržaju, jer može biti u jednoj ili više migracija modula server.
+// Počinje migracijom koja stvara ai_usage_monthly, a kasnije je mogu dopuniti.
 const dir = new URL('../../supabase/migrations/', import.meta.url)
 const creates = /^\s*create\s+(?:table\s+(?:if\s+not\s+exists\s+)?|(?:or\s+replace\s+)?function\s+)(?:public\.)?"?ai_usage_/im
-const ledger = readdirSync(dir).filter(name => name.endsWith('.sql')).sort()
-  .map(name => readFileSync(new URL(name, dir), 'utf8')).filter(sql => creates.test(sql))
+const createsMonthly = /^\s*create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"?ai_usage_monthly\b/im
+const migrations = readdirSync(dir).filter(name => name.endsWith('.sql')).sort()
+  .map(name => readFileSync(new URL(name, dir), 'utf8'))
+const start = migrations.findIndex(sql => createsMonthly.test(sql))
+assert.notEqual(start, -1, 'nema migracije koja stvara ai_usage_monthly')
+const ledger = migrations.slice(start).filter(sql => creates.test(sql))
 const user = '11111111-1111-4111-8111-111111111111'
 
 async function db() {
