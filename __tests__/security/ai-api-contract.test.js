@@ -1,17 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AI_CUT_OFF_MESSAGE, AI_LIMIT_MESSAGE, AI_REFUSED_MESSAGE } from '@/lib/ai-usage/messages'
 
 const mocks = vi.hoisted(() => ({
   providerCreate: vi.fn(),
   createClient: vi.fn(),
   requirePro: vi.fn(),
-  requireStandardOrPro: vi.fn(),
   checkRateLimit: vi.fn(),
   isAiEndpointsEnabled: vi.fn(),
   reserveUsage: vi.fn(),
   completeUsage: vi.fn(),
   markUsageUncertain: vi.fn(),
   releaseUsage: vi.fn(),
-  getUserTier: vi.fn(),
 }))
 
 vi.mock('@anthropic-ai/sdk', () => ({
@@ -28,7 +27,6 @@ vi.mock('@/lib/supabase/server', () => ({
 
 vi.mock('@/lib/billing/requirePro', () => ({
   requirePro: mocks.requirePro,
-  requireStandardOrPro: mocks.requireStandardOrPro,
 }))
 
 vi.mock('@/lib/config/featureFlags', () => ({
@@ -45,7 +43,6 @@ vi.mock('@/lib/ai-usage/ledger', () => ({
   releaseUsage: mocks.releaseUsage,
   UsageLimitError: class UsageLimitError extends Error { constructor() { super('limit'); this.code = 'AI_BUDGET_EXCEEDED' } },
 }))
-vi.mock('@/lib/billing/subscriptions', () => ({ getUserTier: mocks.getUserTier }))
 
 async function loadPost() {
   const mod = await import('@/app/api/ai/route')
@@ -58,9 +55,7 @@ describe('/api/ai contract (W2)', () => {
     vi.resetModules()
     mocks.isAiEndpointsEnabled.mockReturnValue(true)
     mocks.requirePro.mockResolvedValue(null)
-    mocks.requireStandardOrPro.mockResolvedValue(null)
     mocks.checkRateLimit.mockResolvedValue({ limited: false, retryAfterSec: 0 })
-    mocks.getUserTier.mockResolvedValue('pro')
     mocks.reserveUsage.mockResolvedValue({ requestId: 'reservation-1' })
     mocks.completeUsage.mockResolvedValue({ status: 'completed' })
     mocks.markUsageUncertain.mockResolvedValue(true)
@@ -86,11 +81,10 @@ describe('/api/ai contract (W2)', () => {
     expect(res.status).toBe(503)
     await expect(res.json()).resolves.toMatchObject({ code: 'FEATURE_DISABLED' })
     expect(mocks.requirePro).not.toHaveBeenCalled()
-    expect(mocks.requireStandardOrPro).not.toHaveBeenCalled()
     expect(mocks.providerCreate).not.toHaveBeenCalled()
   })
 
-  it('explain path: Standard+ gate, rejects multi-turn', async () => {
+  it('explain path: Pro gate, rejects multi-turn', async () => {
     const POST = await loadPost()
     const res = await POST(
       new Request('http://localhost/api/ai', {
@@ -105,8 +99,7 @@ describe('/api/ai contract (W2)', () => {
         }),
       })
     )
-    expect(mocks.requireStandardOrPro).toHaveBeenCalled()
-    expect(mocks.requirePro).not.toHaveBeenCalled()
+    expect(mocks.requirePro).toHaveBeenCalledWith(expect.anything(), { source: 'ai-explain' })
     expect(res.status).toBe(400)
   })
 
@@ -127,7 +120,6 @@ describe('/api/ai contract (W2)', () => {
       })
     )
     expect(mocks.requirePro).toHaveBeenCalled()
-    expect(mocks.requireStandardOrPro).not.toHaveBeenCalled()
     expect(res.status).toBe(200)
     expect(mocks.providerCreate).toHaveBeenCalled()
     const arg = mocks.providerCreate.mock.calls[0][0]
@@ -154,6 +146,7 @@ describe('/api/ai contract (W2)', () => {
     const POST = await loadPost()
     const res = await POST(new Request('http://localhost/api/ai', { method: 'POST', body: JSON.stringify({ mode: 'profesor', messages: [{ role: 'user', content: 'Pitanje' }] }) }))
     expect(res.status).toBe(429)
+    await expect(res.json()).resolves.toEqual({ code: 'AI_BUDGET_EXCEEDED', error: AI_LIMIT_MESSAGE })
     expect(mocks.providerCreate).not.toHaveBeenCalled()
   })
 
@@ -186,5 +179,74 @@ describe('/api/ai contract (W2)', () => {
     await res.text()
     expect(mocks.completeUsage).not.toHaveBeenCalled()
     expect(mocks.markUsageUncertain).toHaveBeenCalledWith({ requestId: 'reservation-1' })
+  })
+
+  const ask = async (body) => {
+    const POST = await loadPost()
+    return POST(new Request('http://localhost/api/ai', { method: 'POST', body: JSON.stringify(body) }))
+  }
+
+  it.each(['explain', 'profesor'])('odbija korisnika bez Pro plana u načinu %s prije rezervacije', async (mode) => {
+    mocks.requirePro.mockResolvedValue(Response.json({ code: 'ENTITLEMENT_DENIED' }, { status: 403 }))
+    const res = await ask({ mode, messages: [{ role: 'user', content: 'Pitanje' }] })
+    expect(res.status).toBe(403)
+    expect(mocks.reserveUsage).not.toHaveBeenCalled()
+    expect(mocks.providerCreate).not.toHaveBeenCalled()
+  })
+
+  it('rezervira točno onaj model i max_tokens koje šalje, bez parametara koje novi modeli odbijaju', async () => {
+    await ask({ mode: 'explain', messages: [{ role: 'user', content: 'Zašto present perfect?' }] })
+    const sent = mocks.providerCreate.mock.calls[0][0]
+    expect(sent).toMatchObject({ model: 'claude-haiku-5-5', thinking: { type: 'adaptive' }, output_config: { effort: 'low' } })
+    for (const removed of ['temperature', 'top_p', 'top_k']) expect(sent).not.toHaveProperty(removed)
+    expect(mocks.reserveUsage).toHaveBeenCalledWith(expect.objectContaining({ tier: 'pro', model: sent.model, maxOutputTokens: sent.max_tokens }))
+  })
+
+  it('razmišljanje ne šalje učeniku, a null u završnoj potrošnji ne briše početni podatak', async () => {
+    mocks.providerCreate.mockResolvedValueOnce((async function* () {
+      yield { type: 'message_start', message: { usage: { input_tokens: 45, output_tokens: 0 } } }
+      yield { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'tajno' } }
+      yield { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Odgovor' } }
+      yield { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: null, output_tokens: 900 } }
+    })())
+    const text = await (await ask({ mode: 'profesor', messages: [{ role: 'user', content: 'Pitanje' }] })).text()
+    expect(text).toContain('Odgovor')
+    expect(text).not.toContain('tajno')
+    expect(mocks.completeUsage).toHaveBeenCalledWith(expect.objectContaining({ usage: { input_tokens: 45, output_tokens: 900 } }))
+  })
+
+  it.each([['refusal', AI_REFUSED_MESSAGE], ['max_tokens', AI_CUT_OFF_MESSAGE]])('objašnjava učeniku završetak %s', async (stop_reason, message) => {
+    mocks.providerCreate.mockResolvedValueOnce((async function* () {
+      yield { type: 'message_start', message: { usage: { input_tokens: 45, output_tokens: 0 } } }
+      yield { type: 'message_delta', delta: { stop_reason }, usage: { output_tokens: 10 } }
+    })())
+    const res = await ask({ mode: 'profesor', messages: [{ role: 'user', content: 'Pitanje' }] })
+    expect(await res.text()).toContain(message)
+    expect(mocks.completeUsage).toHaveBeenCalled()
+  })
+
+  it('prihvaća dug raniji odgovor i povijest koja počinje odgovorom', async () => {
+    const res = await ask({ mode: 'profesor', messages: [
+      { role: 'assistant', content: 'stariji odgovor' },
+      { role: 'user', content: 'Što je derivacija?' },
+      { role: 'assistant', content: 'a'.repeat(9000) },
+      { role: 'user', content: 'Daj primjer.' },
+    ] })
+    expect(res.status).toBe(200)
+    expect(mocks.providerCreate.mock.calls[0][0].messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+    expect((await ask({ mode: 'profesor', messages: [{ role: 'user', content: 'a'.repeat(4001) }] })).status).toBe(400)
+  })
+
+  it('kad Sonnet ne stane u ostatak limita odgovara Haiku, a kad ni on ne stane javlja limit', async () => {
+    const limit = Object.assign(new Error('limit'), { code: 'AI_BUDGET_EXCEEDED' })
+    const body = { mode: 'profesor', messages: [{ role: 'user', content: 'Dokaži tvrdnju.' }] }
+    mocks.reserveUsage.mockRejectedValueOnce(limit)
+    expect((await ask(body)).status).toBe(200)
+    expect(mocks.reserveUsage.mock.calls.map(([call]) => call.model)).toEqual(['claude-sonnet-5-6', 'claude-haiku-5-5'])
+    expect(mocks.providerCreate.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 4000 })
+
+    mocks.reserveUsage.mockRejectedValueOnce(limit).mockRejectedValueOnce(limit)
+    expect((await ask(body)).status).toBe(429)
+    expect(mocks.providerCreate).toHaveBeenCalledTimes(1)
   })
 })

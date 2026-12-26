@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/hooks/useAuth'
 import { usePageTracking } from '@/lib/hooks/usePageTracking'
 import { analyzeplan } from '@/lib/hooks/useAdaptivePlan'
 import { PLANS } from '@/lib/billing/plans'
+import { AI_LIMIT_MESSAGE } from '@/lib/ai-usage/messages'
 
 /* ─── Predmeti za selector ─────────────────────── */
 const SUBJECTS = [
@@ -309,7 +310,7 @@ export default function AIProfessorPage() {
       return
     }
     if (usage.used >= usage.limit || usage.budgetUsedPct >= 100) {
-      setMessages(m => [...m, { role: 'ai', text: `Dostigao si miesečni limit od **${usage.limit} poruka**. Resetira se 1. u miesecu. 🌙`, id: Date.now(), isLimit: true }])
+      setMessages(m => [...m, { role: 'ai', text: AI_LIMIT_MESSAGE, id: Date.now(), isLimit: true }])
       return
     }
 
@@ -345,7 +346,20 @@ export default function AIProfessorPage() {
         }),
       })
 
-      if (!res.ok) throw new Error(`API error: ${res.status}`)
+      if (!res.ok) {
+        // Poruka poslužitelja (limit, pauza, prava) korisnija je od opće greške.
+        const problem = await res.json().catch(() => null)
+        const text = problem?.error || 'Greška pri komunikaciji s AI-jem. Pokušaj ponovo.'
+        setMessages(m => m.map(msg =>
+          msg.id === aiMsgId
+            ? { ...msg, text, streaming: false, isLimit: problem?.code === 'AI_BUDGET_EXCEEDED' }
+            : msg
+        ))
+        setLoading(false)
+        setStreaming(false)
+        await refreshUsage()
+        return
+      }
 
       const reader  = res.body.getReader()
       const decoder = new TextDecoder()
@@ -617,7 +631,7 @@ export default function AIProfessorPage() {
                 !user                  ? 'Prijavi se za pristup...' :
                 userPlan !== 'pro'     ? 'AI Profesor je dostupan uz PRO plan...' :
                 !usage.available       ? 'Potrošnja trenutno nije dostupna' :
-                remaining === 0        ? 'Miesečni limit dostignut — resetira se 1. u miesecu' :
+                remaining === 0 || usage.budgetUsedPct >= 100 ? 'Mjesečni limit je potrošen, obnavlja se 1. u mjesecu' :
                 selSubj                ? `Pitaj o ${selSubj.name}...` :
                                          'Postavi pitanje o gradivu mature...'
               }
