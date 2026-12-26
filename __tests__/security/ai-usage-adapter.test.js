@@ -4,7 +4,7 @@ const rpc = vi.fn()
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/supabase/server', () => ({ createAdminClient: () => ({ rpc }) }))
 
-import { quoteMicroUsd } from '@/lib/ai-usage/prices'
+import { maxQuoteMicroUsd, quoteMicroUsd } from '@/lib/ai-usage/prices'
 import { reserveUsage, completeUsage, markUsageUncertain } from '@/lib/ai-usage/ledger'
 
 describe('server-owned usage accounting', () => {
@@ -49,5 +49,21 @@ describe('server-owned usage accounting', () => {
   it('prices cached tokens once using the configured category rates', () => {
     expect(quoteMicroUsd({ model: 'claude-sonnet-4-6', inputTokens: 10, outputTokens: 10, cacheReadTokens: 10, cacheWriteTokens: 10 })).toBe(243)
     expect(() => quoteMicroUsd({ model: 'claude-sonnet-4-6', inputTokens: -1 })).toThrow(/token count/i)
+  })
+
+  it('računa cijene novih modela, uključujući višu cijenu Haikua za upit iznad 100 000 tokena', () => {
+    expect(quoteMicroUsd({ model: 'claude-sonnet-5-6', inputTokens: 1000, outputTokens: 1000, cacheReadTokens: 1000 })).toBe(12_100)
+    expect(quoteMicroUsd({ model: 'claude-haiku-5-5', inputTokens: 1000, outputTokens: 1000 })).toBe(600)
+    expect(quoteMicroUsd({ model: 'claude-haiku-5-5', inputTokens: 30 })).toBe(3)
+    expect(quoteMicroUsd({ model: 'claude-haiku-5-5', inputTokens: 100_000 })).toBe(10_000)
+    expect(quoteMicroUsd({ model: 'claude-haiku-5-5', inputTokens: 1, cacheReadTokens: 100_000 })).toBe(5_001)
+  })
+
+  it.each(['claude-haiku-5-5', 'claude-sonnet-5-6'])('rezervacija za %s pokriva razmišljanje i upis u međuspremnik', (model) => {
+    const reserved = maxQuoteMicroUsd({ model, inputTokens: 5000, maxOutputTokens: 4000, usesCache: true })
+    // Svi izlazni tokeni potrošeni, dio na razmišljanje; dio upita pročitan, dio upisan.
+    for (const [read, write] of [[0, 5000], [2500, 2500], [5000, 0], [0, 0]]) {
+      expect(quoteMicroUsd({ model, inputTokens: 5000 - read - write, outputTokens: 4000, cacheReadTokens: read, cacheWriteTokens: write })).toBeLessThanOrEqual(reserved)
+    }
   })
 })
