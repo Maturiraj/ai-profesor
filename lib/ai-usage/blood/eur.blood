@@ -1,0 +1,37 @@
+namespace ai_eur
+
+pub const SAFE_USD_PER_EUR: f64 = 0.95
+
+/// Parse a decimal EUR amount and return whole micro-USD, or None.
+pub fn eur_to_micro_usd(text: str) -> Option<u64> {
+    let n = text.len()
+    if n == 0 { return .None }
+    let i: u64 = 0
+    let euros: u64 = 0
+    while i < n && text.byte(i) >= 48 && text.byte(i) <= 57 {
+        if i >= 3 { return .None }
+        euros = euros * 10 + text.byte(i).to_u64() - 48
+        i = i + 1
+    }
+    if i == 0 { return .None }
+    let cents: u64 = 0
+    if i < n {
+        if text.byte(i) != 46 { return .None }
+        i = i + 1
+        let digits = n - i
+        if digits < 1 || digits > 2 { return .None }
+        while i < n {
+            let b = text.byte(i)
+            if b < 48 || b > 57 { return .None }
+            cents = cents * 10 + b.to_u64() - 48
+            i = i + 1
+        }
+        if digits == 1 { cents = cents * 10 }
+    }
+    let amount = (euros * 100 + cents) * 9500
+    if amount == 0 { .None } else { .Some(amount) }
+}
+
+pub fn micro_usd_to_eur(amount: f64) -> f64 {
+    amount / 1000000.0 / SAFE_USD_PER_EUR
+}
