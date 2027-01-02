@@ -1,0 +1,31 @@
+name: Blood
+on:
+  pull_request:
+    paths: ['lib/ai-usage/blood/**', '.github/workflows/blood.yml', 'lib/ai-usage/eur.js']
+  push:
+    branches: [main]
+    paths: ['lib/ai-usage/blood/**', '.github/workflows/blood.yml', 'lib/ai-usage/eur.js']
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Blood 0.0.30
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          curl --retry 3 -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-x86_64.tar.gz -o blood.tgz
+          echo '634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab  blood.tgz' | sha256sum -c
+          mkdir blood-bin
+          tar -xzf blood.tgz -C blood-bin
+          echo "$RUNNER_TEMP/blood-bin" >> "$GITHUB_PATH"
+      - name: Usporedba
+        run: bash lib/ai-usage/blood/run.sh
